@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {japanDay,shiftMonth,calendarCells} from '../.test-build/lib/preparation/calendar.js';
+test('calendar uses Japan dates across UTC midnight and rolls months across year boundaries',()=>{assert.equal(japanDay(Date.parse('2026-12-31T15:00:00Z')),'2027-01-01');assert.equal(shiftMonth('2026-12',1),'2027-01');assert.equal(shiftMonth('2027-01',-1),'2026-12');assert.throws(()=>calendarCells('2026-13'));});
+test('calendar places dates under the correct weekday and includes leap day only in leap years',()=>{const dec=calendarCells('2026-12');assert.deepEqual(dec.slice(0,3),[null,null,'2026-12-01']);assert.equal(dec.at(-1),'2026-12-31');assert.equal(calendarCells('2028-02').filter(Boolean).length,29);assert.equal(calendarCells('2027-02').filter(Boolean).length,28);assert.equal(calendarCells('2026-11')[0],'2026-11-01');});

@@ -1,4 +1,5 @@
 "use client";
+import { WorkspaceEmpty } from "./workspace-ui";
 import { useEffect, useState } from "react";
 import type {
   EvidenceEntry,
@@ -53,6 +54,15 @@ export function EvidencePanel({
   data: Preparation;
 }) {
   const { files, refresh, error: fileError } = useFiles();
+  const [category, setCategory] = useState("all");
+  const visible = entries
+    .map((entry, i) => ({ entry, i }))
+    .filter(
+      ({ entry }) =>
+        category === "all" ||
+        data.items.find((item) => item.id === entry.item)?.category ===
+          category,
+    );
   const [editing, setEditing] = useState<number | null>(null),
     [name, setName] = useState(""),
     [item, setItem] = useState(""),
@@ -159,8 +169,20 @@ export function EvidencePanel({
       {(error || fileError) && <p role="alert">{error || fileError}</p>}
       <div className="module-columns">
         <section className="card module-paper">
-          <h2>登録した証跡（{entries.length}件）</h2>
-          {entries.map((entry, i) => {
+          <div className="panel-heading">
+            <h2>登録した証跡（{entries.length}件）</h2>
+            <select
+              aria-label="証跡の分野"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="all">すべての分野</option>
+              {[...new Set(data.items.map((i) => i.category))].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          {visible.map(({ entry, i }) => {
             const attached = files.find((f) => f.id === entry.fileId);
             return (
               <article className="attachment-row" key={i}>
@@ -219,10 +241,19 @@ export function EvidencePanel({
               </article>
             );
           })}
-          {!entries.length && (
-            <p className="panel-empty">
+          {!visible.length && (
+            <WorkspaceEmpty
+              kind="folder"
+              title={
+                entries.length
+                  ? "該当する証跡はありません"
+                  : "まだ証跡がありません"
+              }
+            >
               証跡の名前と対応する基準を登録できます。
-            </p>
+              <br />
+              フォームから1件目を追加しましょう。
+            </WorkspaceEmpty>
           )}
         </section>
         <aside className="card module-form">
@@ -267,6 +298,11 @@ export function EvidencePanel({
               </label>
               <label>
                 添付ファイル（任意）
+                <span className="evidence-upload-prompt">
+                  <b aria-hidden="true">↑</b>
+                  <strong>{file ? file.name : "ファイルを選ぶ"}</strong>
+                  <small>PDF・Word・Excel・画像・テキスト（10MBまで）</small>
+                </span>
                 <input
                   key={inputKey}
                   type="file"
@@ -275,7 +311,7 @@ export function EvidencePanel({
                 />
               </label>
               <p className="muted">
-                PDF・Word・Excel・画像・テキストに対応。新しいファイルを選ぶと添付を置き換えます。
+                新しいファイルを選ぶと添付を置き換えます。
               </p>
               {editing !== null && entries[editing]?.fileId && (
                 <label className="inline-check">

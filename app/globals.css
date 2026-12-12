@@ -2944,14 +2944,14 @@ button.workflow-row:hover,
 .summary-layout .count-card > span {
   font-size: 11px;
 }
-.report-layout {
+.preparation-report-layout {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr);
   gap: 14px;
   margin-bottom: 18px;
   align-items: start;
 }
-.report-layout .card {
+.preparation-report-layout .card {
   margin: 0;
 }
 .report-categories {
@@ -2973,19 +2973,19 @@ button.workflow-row:hover,
   color: var(--muted);
   margin: 0;
 }
-.report-layout .next-step {
+.preparation-report-layout .next-step {
   display: block;
   margin: 0;
   padding: 16px;
 }
-.report-layout .next-step h2 {
+.preparation-report-layout .next-step h2 {
   font-size: 13px;
 }
-.report-layout .next-step p {
+.preparation-report-layout .next-step p {
   font-size: 12px;
   line-height: 1.8;
 }
-.report-layout .next-step button {
+.preparation-report-layout .next-step button {
   width: 100%;
   font-size: 12px;
   background: var(--yellow);
@@ -3378,7 +3378,7 @@ button.workflow-row:hover,
     grid-column: 2;
     justify-content: flex-start;
   }
-  .report-layout {
+  .preparation-report-layout {
     grid-template-columns: 1fr;
   }
   .documents-workbench > .document-editor {

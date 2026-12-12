@@ -4,9 +4,11 @@ import { ArrowRight, LoaderCircle, Star, X } from "lucide-react";
 type Message = { role: "user" | "assistant"; content: string };
 export default function MilqaChat({
   enabled,
+  prompt,
   onCreateDocument,
 }: {
   enabled: boolean;
+  prompt?: { key: number; text: string } | null;
   onCreateDocument: () => void;
 }) {
   const [open, setOpen] = useState(false),
@@ -15,6 +17,12 @@ export default function MilqaChat({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (prompt) {
+      setOpen(true);
+      setQuestion(prompt.text);
+    }
+  }, [prompt]);
   useEffect(() => {
     if (open) end.current?.scrollIntoView({ block: "nearest" });
   }, [messages, busy, open]);

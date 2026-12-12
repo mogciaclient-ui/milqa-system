@@ -2,6 +2,12 @@
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import MilqaChat from "./milqa-chat";
+import {
+  WorkspaceBanner,
+  WorkspaceSkeleton,
+  categoryPalette,
+  categoryInk,
+} from "./workspace-ui";
 import WorkspacePages, { type AdditionalPage } from "./workspace-pages";
 import {
   BookOpen,
@@ -103,6 +109,10 @@ export default function PreparationApp() {
   });
   const [modulePending, setModulePending] = useState(false);
   const [regulationCount, setRegulationCount] = useState<number | null>(null);
+  const [chatPrompt, setChatPrompt] = useState<{
+    key: number;
+    text: string;
+  } | null>(null);
   const [kind, setKind] = useState<DocumentKind>("policy");
   const [fields, setFields] = useState({
     contact: "",
@@ -286,7 +296,7 @@ export default function PreparationApp() {
         `${i.id} ${i.title} ${i.description}`.includes(search),
     ) || [];
   return (
-    <div className={`app-layout ${page}-layout`}>
+    <div className={`app-layout workspace-layout ${page}-layout`}>
       <aside className="sidebar">
         <Link href="/workspace" className="brand">
           <img src="/milqa-logo.svg" width="105" height="40" alt="milqa." />
@@ -314,8 +324,8 @@ export default function PreparationApp() {
                   <span className="nav-count">{needsPreparation.length}</span>
                 )}
                 {p.id === "regulations" &&
-                  (page !== "home" ||
-                    (regulationCount !== null && regulationCount > 0)) && (
+                  regulationCount !== null &&
+                  regulationCount > 0 && (
                     <span
                       className="nav-count"
                       aria-label={
@@ -409,14 +419,13 @@ export default function PreparationApp() {
             </p>
           )}
           {!data ? (
-            <section className="card empty">
-              <h1>
-                {error
-                  ? "ログイン状態を確認してください"
-                  : "準備状況を読み込んでいます"}
-              </h1>
-              {!error && <p>しばらくお待ちください。</p>}
-            </section>
+            error ? (
+              <section className="card empty">
+                <h1>ログイン状態を確認してください</h1>
+              </section>
+            ) : (
+              <WorkspaceSkeleton />
+            )
           ) : (
             <>
               {page === "home" && (
@@ -843,24 +852,6 @@ export default function PreparationApp() {
                         ← 予定・お知らせ
                       </button>
                     )}
-                    {page === "library" && (
-                      <button
-                        className="secondary"
-                        onClick={() => go("questionnaire")}
-                      >
-                        セキュリティ調査票
-                        <ArrowRight size={14} />
-                      </button>
-                    )}
-                    {page === "schedule" && (
-                      <button
-                        className="secondary"
-                        onClick={() => window.location.assign("/education")}
-                      >
-                        社員向けの研修・確認
-                        <ArrowRight size={14} />
-                      </button>
-                    )}
                     {page === "declaration" && (
                       <button
                         className="text-button"
@@ -883,11 +874,19 @@ export default function PreparationApp() {
                         go("documents");
                       })
                     }
-                    onCreateDocument={() => go("documents")}
-                    onChecklist={(id) => {
+                    onQuestionnaire={() => go("questionnaire")}
+                    onCreateDocument={(kind) => {
+                      if (kind) {
+                        setKind(kind);
+                        setJob(null);
+                        setDraft(null);
+                      }
+                      go("documents");
+                    }}
+                    onChecklist={(id, status) => {
                       setSearch(id || "");
                       setCategory("all");
-                      setFilter("all");
+                      setFilter(status || "all");
                       go("checklist");
                     }}
                   />
@@ -895,13 +894,21 @@ export default function PreparationApp() {
               )}
               {page === "checklist" && (
                 <>
-                  <div className="workspace-intro">
-                    <span>
-                      目標 {data.target ? `★${data.target}` : "未選択"}{" "}
-                      のチェックリスト
-                    </span>
-                    <span>回答は自動で保存されます</span>
-                  </div>
+                  <WorkspaceBanner
+                    title="チェックリスト"
+                    description="目標の星に合わせて、いまの状況をチェックします。回答は自動で保存されます。"
+                    icon={ClipboardList}
+                  >
+                    <div className="checklist-banner-counts">
+                      <span>
+                        回答済み <strong>{answered}</strong>/{data.items.length}
+                      </span>
+                      <span>
+                        できている <strong>{counts?.done || 0}</strong>/
+                        {data.items.length}
+                      </span>
+                    </div>
+                  </WorkspaceBanner>
                   {!data.target ? (
                     <section className="card">
                       <p>まずホームで目標の星を選んでください。</p>
@@ -911,40 +918,85 @@ export default function PreparationApp() {
                     </section>
                   ) : (
                     <>
-                      <div className="filters">
-                        <input
-                          aria-label="チェック項目を検索"
-                          placeholder="項目を検索"
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                        />
-                        <select
-                          aria-label="分野"
-                          value={category}
-                          onChange={(e) => setCategory(e.target.value)}
-                        >
-                          <option value="all">すべての分野</option>
-                          {[...new Set(data.items.map((i) => i.category))].map(
-                            (c) => (
+                      <div className="card checklist-filter-panel">
+                        <div className="filters">
+                          <input
+                            aria-label="チェック項目を検索"
+                            placeholder="項目を検索"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                          />
+                          <select
+                            aria-label="分野"
+                            value={category}
+                            onChange={(e) => setCategory(e.target.value)}
+                          >
+                            <option value="all">すべての分野</option>
+                            {[
+                              ...new Set(data.items.map((i) => i.category)),
+                            ].map((c) => (
                               <option key={c}>{c}</option>
-                            ),
-                          )}
-                        </select>
-                        <select
-                          aria-label="回答状態"
-                          value={filter}
-                          onChange={(e) => setFilter(e.target.value)}
-                        >
-                          <option value="all">すべての回答</option>
-                          <option value="needs">準備・確認が必要</option>
-                          <option value="unanswered">未回答</option>
-                          {Object.entries(labels).map(([k, v]) => (
-                            <option value={k} key={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                        <span>{items.length}項目</span>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="回答状態"
+                            value={filter}
+                            onChange={(e) => setFilter(e.target.value)}
+                          >
+                            <option value="all">すべての回答</option>
+                            <option value="needs">準備・確認が必要</option>
+                            <option value="unanswered">未回答</option>
+                            {Object.entries(labels).map(([k, v]) => (
+                              <option value={k} key={k}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="checklist-save-state" role="status">
+                            {busy
+                              ? "保存しています…"
+                              : error
+                                ? "保存状態を確認してください"
+                                : "✓ 自動保存"}
+                          </span>
+                          <span>{items.length}項目</span>
+                        </div>
+                        <div className="checklist-category-tabs">
+                          <button
+                            className={category === "all" ? "selected" : ""}
+                            onClick={() => setCategory("all")}
+                          >
+                            すべて
+                          </button>
+                          {categories.map((c, n) => {
+                            const group = data.items.filter(
+                                (i) => i.category === c,
+                              ),
+                              done = group.filter(
+                                (i) => answerMap.get(i.id)?.status === "done",
+                              ).length;
+                            return (
+                              <button
+                                key={c}
+                                aria-pressed={category === c}
+                                className={category === c ? "selected" : ""}
+                                style={
+                                  {
+                                    "--category-bg": categoryPalette[n % 6],
+                                    "--category-color": categoryInk[n % 6],
+                                  } as React.CSSProperties
+                                }
+                                onClick={() => setCategory(c)}
+                              >
+                                <span aria-hidden="true">★</span>
+                                {c}{" "}
+                                <small>
+                                  {done}/{group.length}
+                                </small>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                       <div className="checklist">
                         <div className="checklist-columns" aria-hidden="true">
@@ -963,10 +1015,25 @@ export default function PreparationApp() {
                           return (
                             <section
                               className="checklist-group"
+                              style={
+                                {
+                                  "--category-bg":
+                                    categoryPalette[
+                                      categories.indexOf(groupName) % 6
+                                    ],
+                                  "--category-color":
+                                    categoryInk[
+                                      categories.indexOf(groupName) % 6
+                                    ],
+                                } as React.CSSProperties
+                              }
                               key={groupName}
                             >
                               <header className="checklist-group-heading">
-                                <h2>{groupName}</h2>
+                                <h2>
+                                  <span aria-hidden="true">★</span>
+                                  {groupName}
+                                </h2>
                                 <div className="mini-track">
                                   <span
                                     style={{
@@ -981,20 +1048,69 @@ export default function PreparationApp() {
                               {group.map((i) => (
                                 <section
                                   className="card checklist-item"
+                                  data-answer={
+                                    answerMap.get(i.id)?.status || "unanswered"
+                                  }
                                   key={i.id}
                                 >
                                   <div className="item-meta">
                                     <span>{i.category}</span>
                                     <span>{i.id}</span>
                                   </div>
-                                  <details className="checklist-detail">
+                                  <details
+                                    className="checklist-detail"
+                                    open={
+                                      answerMap.get(i.id)?.status === "unknown"
+                                    }
+                                  >
                                     <summary>
                                       <h2>{i.title}</h2>
                                       <span>基準の内容</span>
                                     </summary>
-                                    <p className="item-description">
-                                      {i.description}
-                                    </p>
+                                    <div className="checklist-description">
+                                      <p className="item-description">
+                                        {i.description}
+                                      </p>
+                                      <button
+                                        className="criterion-chat-button"
+                                        onClick={() =>
+                                          setChatPrompt({
+                                            key: Date.now(),
+                                            text: `基準 ${i.id}「${i.title}」について、回答するために確認することを教えてください。`,
+                                          })
+                                        }
+                                      >
+                                        ★ milqa.に聞く
+                                      </button>
+                                      {answerMap.has(i.id) && (
+                                        <button
+                                          className="text-button"
+                                          disabled={!!busy}
+                                          onClick={() =>
+                                            void run(
+                                              "回答を戻しています",
+                                              async () =>
+                                                setData(
+                                                  await api<Preparation>(
+                                                    "/api/preparation",
+                                                    "POST",
+                                                    {
+                                                      action: "answer",
+                                                      itemId: i.id,
+                                                      status: null,
+                                                      expectedUpdatedAt:
+                                                        answerMap.get(i.id)!
+                                                          .updatedAt,
+                                                    },
+                                                  ),
+                                                ),
+                                            )
+                                          }
+                                        >
+                                          未回答に戻す
+                                        </button>
+                                      )}
+                                    </div>
                                   </details>
                                   <div
                                     className="answer-options"
@@ -1043,34 +1159,6 @@ export default function PreparationApp() {
                                         </button>
                                       ),
                                     )}
-                                    {answerMap.has(i.id) && (
-                                      <button
-                                        className="text-button"
-                                        disabled={!!busy}
-                                        onClick={() =>
-                                          void run(
-                                            "回答を戻しています",
-                                            async () =>
-                                              setData(
-                                                await api<Preparation>(
-                                                  "/api/preparation",
-                                                  "POST",
-                                                  {
-                                                    action: "answer",
-                                                    itemId: i.id,
-                                                    status: null,
-                                                    expectedUpdatedAt:
-                                                      answerMap.get(i.id)!
-                                                        .updatedAt,
-                                                  },
-                                                ),
-                                              ),
-                                          )
-                                        }
-                                      >
-                                        未回答に戻す
-                                      </button>
-                                    )}
                                   </div>
                                 </section>
                               ))}
@@ -1117,7 +1205,7 @@ export default function PreparationApp() {
                       </button>
                     ))}
                   </div>
-                  <div className="report-layout">
+                  <div className="preparation-report-layout">
                     <section className="card report-categories">
                       <div className="panel-heading">
                         <h2>分野ごとの準備状況</h2>
@@ -1586,6 +1674,7 @@ export default function PreparationApp() {
       </main>
       {data && (
         <MilqaChat
+          prompt={chatPrompt}
           enabled={ai.enabled}
           onCreateDocument={() => go("documents")}
         />

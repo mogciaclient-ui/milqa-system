@@ -1,4 +1,12 @@
 "use client";
+import {
+  WorkspaceBanner,
+  WorkspaceStat,
+  WorkspaceEmpty,
+  WorkspaceCalendar,
+  categoryPalette,
+  categoryInk,
+} from "./workspace-ui";
 import { EvidencePanel, QuestionnairePanel } from "./attachment-panels";
 import type {
   EvidenceEntry,
@@ -20,6 +28,12 @@ import {
   FileText,
   Plus,
   Search,
+  BookOpen,
+  ClipboardCheck,
+  FolderCheck,
+  ChartNoAxesColumn,
+  Clock,
+  Download,
 } from "lucide-react";
 import {
   documentNames,
@@ -28,6 +42,8 @@ import {
   summarize,
   type Preparation,
   type DocumentJob,
+  type DocumentKind,
+  type AnswerStatus,
 } from "../lib/preparation/model";
 export const additionalPages = [
   { id: "library", label: "資料ライブラリ" },
@@ -44,8 +60,9 @@ type Props = {
   page: AdditionalPage;
   data: Preparation;
   onDocument: (job: DocumentJob) => void;
-  onCreateDocument: () => void;
-  onChecklist: (id?: string) => void;
+  onCreateDocument: (kind?: DocumentKind) => void;
+  onQuestionnaire: () => void;
+  onChecklist: (id?: string, status?: AnswerStatus | "unanswered") => void;
   now: number;
   onPending: (value: boolean) => void;
   onRegulationCount: (count: number) => void;
@@ -96,6 +113,7 @@ export default function WorkspacePages({
   data,
   onDocument,
   onCreateDocument,
+  onQuestionnaire,
   onChecklist,
   now,
   onPending,
@@ -104,6 +122,7 @@ export default function WorkspacePages({
   const [search, setSearch] = useState(""),
     [tab, setTab] = useState("all"),
     [selected, setSelected] = useState("");
+  const [calendarDay, setCalendarDay] = useState("");
   const [regulation, setRegulation] = useState("");
   const [evidence, setEvidence] = useState<EvidenceEntry[]>([]);
   const [plans, setPlans] = useState<
@@ -273,12 +292,27 @@ export default function WorkspacePages({
   if (page === "library")
     return (
       <>
+        <WorkspaceBanner
+          title="資料ライブラリ"
+          description="作成した文書とセキュリティ調査票を、ここでまとめて確認できます。"
+          icon={BookOpen}
+        >
+          <button className="secondary" onClick={onQuestionnaire}>
+            セキュリティ調査票 →
+          </button>
+          <button className="primary" onClick={() => onCreateDocument()}>
+            ＋ 文書をつくる
+          </button>
+        </WorkspaceBanner>
         <div className="module-toolbar">
           <div className="segmented">
-            <button className="selected">作成した文書 {docs.length}</button>
+            <button className="selected">
+              作成した文書 <b>{docs.length}</b>
+            </button>
+            <button onClick={onQuestionnaire}>セキュリティ調査票</button>
           </div>
           <div className="module-search">
-            <Search size={14} />
+            <Search size={18} />
             <input
               aria-label="資料を検索"
               placeholder="資料名で探す"
@@ -286,12 +320,8 @@ export default function WorkspacePages({
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <button className="primary" onClick={onCreateDocument}>
-            <Plus size={14} />
-            文書をつくる
-          </button>
         </div>
-        <div className="module-columns">
+        <div className="module-columns library-columns">
           <section className="card module-table">
             <div className="module-table-heading">
               <span>資料名</span>
@@ -313,24 +343,68 @@ export default function WorkspacePages({
                   <span className="status-pill">作成文書</span>
                   <span>
                     {date(doc.expiresAt)}
-                    <ArrowRight size={13} />
+                    <small className="expiry-days">
+                      あと
+                      {Math.max(
+                        1,
+                        Math.ceil((Date.parse(doc.expiresAt) - now) / 86400000),
+                      )}
+                      日
+                    </small>
+                    <ArrowRight size={16} />
                   </span>
                 </button>
               ))}
-            {!docs.length && (
-              <Empty title="作成した資料はありません">
+            {!docs.filter((doc) => documentNames[doc.kind].includes(search))
+              .length && (
+              <WorkspaceEmpty
+                title={
+                  search
+                    ? "該当する資料はありません"
+                    : "作成した資料はありません"
+                }
+              >
                 文書作成で作った下書きを、期限内に確認・編集・ダウンロードできます。
-              </Empty>
+              </WorkspaceEmpty>
             )}
-          </section>
-          <aside>
-            <section className="card module-info">
-              <h2>資料の保管について</h2>
-              <p>作成文書の編集・ダウンロード期限は作成開始から7日間です。</p>
+            <div className="library-suggestions">
+              <h3>ほかにつくれる文書</h3>
+              {(Object.keys(documentNames) as DocumentKind[])
+                .filter((kind) => !docs.some((d) => d.kind === kind))
+                .map((kind) => (
+                  <button key={kind} onClick={() => onCreateDocument(kind)}>
+                    <span className="file-badge">DOC</span>
+                    <span>{documentNames[kind]}</span>
+                    <b>＋ つくる</b>
+                  </button>
+                ))}
+            </div>
+            <div className="workspace-tip">
+              <span aria-hidden="true">★</span>
               <p>
-                原本ファイルの長期保管は行いません。必要な文書は期限内にご自身で保管してください。
+                文書は「書類をつくる」で、チェックの回答をもとに下書きできます。
               </p>
-            </section>
+            </div>
+          </section>
+          <aside className="card module-info library-retention">
+            <h2>資料の保管について</h2>
+            <p>
+              <span className="stat-symbol peach">
+                <Clock size={19} />
+              </span>
+              <span>
+                作成文書の編集・ダウンロード期限は、作成開始から
+                <strong>7日間</strong>です。
+              </span>
+            </p>
+            <p>
+              <span className="stat-symbol green">
+                <Download size={19} />
+              </span>
+              <span>
+                原本ファイルの長期保管は行いません。必要な文書は期限内にご自身で保管してください。
+              </span>
+            </p>
           </aside>
         </div>
       </>
@@ -338,38 +412,72 @@ export default function WorkspacePages({
   if (page === "regulations")
     return (
       <>
-        {workspaceFeedback}
-        {page === "regulations" && persistence.state.regulations?.expiresAt && (
+        <WorkspaceBanner
+          title="規程チェック"
+          description="社内規程の本文と、目標の星の基準を見比べます。規程の本文と照合結果は7日間で削除します。"
+          icon={ClipboardCheck}
+        />
+        <div className="workspace-stat-grid">
+          <WorkspaceStat
+            label="確認対象の基準"
+            value={
+              <>
+                {data.items.length}
+                <small>基準</small>
+              </>
+            }
+            note={`目標 ${data.target ? `★${data.target}` : "未選択"}`}
+          />
+          <WorkspaceStat
+            label="規程の照合結果"
+            value={
+              <>
+                {results.length}
+                <small>基準</small>
+              </>
+            }
+            symbol="✓"
+            tone="green"
+            note={
+              results.length
+                ? "選択した基準ごとに確認できます"
+                : "まだ照合していません"
+            }
+          />
+          <WorkspaceStat
+            label="保存状態"
+            value={
+              persistence.error
+                ? "要確認"
+                : persistence.saving
+                  ? "保存中"
+                  : persistence.dirty
+                    ? "未保存"
+                    : "保存済み"
+            }
+            symbol="↺"
+            tone="blue"
+            note="入力内容はDBに保存されます"
+          />
+        </div>
+        {(persistence.error || persistence.state.regulations) &&
+          workspaceFeedback}
+        {persistence.state.regulations?.expiresAt && (
           <p className="module-preview-note">
             規程本文・照合結果の削除期限：
             {date(persistence.state.regulations.expiresAt)}
           </p>
         )}
-        <div className="module-stats">
-          <div className="card">
-            <span>確認対象の基準</span>
-            <strong>
-              {data.items.length}
-              <small>基準</small>
-            </strong>
-          </div>
-          <div className="card">
-            <span>規程の照合結果</span>
-            <strong>
-              {results.length}
-              <small>基準</small>
-            </strong>
-          </div>
-        </div>
-        <div className="module-columns equal">
-          <section className="card module-paper">
+        <div className="module-columns equal regulation-columns">
+          <section className="card module-paper regulation-source">
             <div className="panel-heading">
               <h2>規程の内容</h2>
+              <span>{regulation.length.toLocaleString()}文字</span>
             </div>
             <label>
               規程の本文
               <textarea
-                rows={18}
+                rows={22}
                 placeholder="照合する規程の本文を入力してください。本文と照合結果は7日間で削除します。"
                 disabled={checking}
                 value={regulation}
@@ -380,11 +488,16 @@ export default function WorkspacePages({
                 maxLength={20000}
               />
             </label>
+            <p className="regulation-input-tip">
+              ★　就業規則や情報管理規程など、該当する章だけを貼り付けると照合しやすくなります。
+            </p>
           </section>
-          <section className="card module-paper">
+          <section className="card module-paper regulation-comparison">
             <div className="panel-heading">
               <h2>基準と見比べる</h2>
-              <span>目標 {data.target ? `★${data.target}` : "未選択"}</span>
+              <span className="target-pill">
+                目標 {data.target ? `★${data.target}` : "未選択"}
+              </span>
             </div>
             <select
               aria-label="確認する基準"
@@ -399,25 +512,16 @@ export default function WorkspacePages({
             </select>
             {selectedItem ? (
               <>
-                <div className="regulation-check-actions">
-                  <p>
-                    規程本文と選んだ基準をOpenAI（gpt-6.2-sol）へ送信します。個人情報・秘密情報は取り除いてください。
-                  </p>
-                  <button
-                    className="primary"
-                    disabled={
-                      checking || persistence.saving || !regulation.trim()
-                    }
-                    onClick={() => void runCheck(selectedItem.id)}
-                  >
-                    {checking
-                      ? "照合しています…"
-                      : "保存して、この基準とAI照合"}
+                <div className="regulation-criterion">
+                  <span className="reference-code">{selectedItem.id}</span>
+                  <h3>{selectedItem.title}</h3>
+                  <p>{selectedItem.description}</p>
+                  <button onClick={() => onChecklist(selectedItem.id)}>
+                    チェックの回答を確認する →
                   </button>
-                  {checkError && <p role="alert">{checkError}</p>}
                 </div>
                 {results
-                  .filter((result) => result.itemId === selectedItem.id)
+                  .filter((r) => r.itemId === selectedItem.id)
                   .map((result) => (
                     <div className="regulation-result" key={result.itemId}>
                       <span className="status-pill">
@@ -442,21 +546,33 @@ export default function WorkspacePages({
                       </small>
                     </div>
                   ))}
-                <span className="reference-code">{selectedItem.id}</span>
-                <h3>{selectedItem.title}</h3>
-                <p className="criterion-copy">{selectedItem.description}</p>
-                <button
-                  className="secondary"
-                  onClick={() => onChecklist(selectedItem.id)}
-                >
-                  チェックの回答を確認する
-                  <ArrowRight size={14} />
-                </button>
+                {!results.some((r) => r.itemId === selectedItem.id) && (
+                  <WorkspaceEmpty title="照合結果はここに表示されます">
+                    規程の本文を入力して、AI照合を実行してください。
+                  </WorkspaceEmpty>
+                )}
+                <div className="regulation-check-actions">
+                  <p>
+                    規程本文と選んだ基準をOpenAI（gpt-6.2-sol）へ送信します。個人情報・秘密情報は取り除いてください。
+                  </p>
+                  <button
+                    className="primary"
+                    disabled={
+                      checking || persistence.saving || !regulation.trim()
+                    }
+                    onClick={() => void runCheck(selectedItem.id)}
+                  >
+                    {checking
+                      ? "照合しています…"
+                      : "保存して、この基準とAI照合 →"}
+                  </button>
+                  {checkError && <p role="alert">{checkError}</p>}
+                </div>
               </>
             ) : (
-              <Empty title="目標を選んでください">
+              <WorkspaceEmpty title="目標を選んでください">
                 目標の星に合わせた基準が表示されます。
-              </Empty>
+              </WorkspaceEmpty>
             )}
           </section>
         </div>
@@ -465,7 +581,13 @@ export default function WorkspacePages({
   if (page === "evidence")
     return (
       <>
-        {workspaceFeedback}
+        <WorkspaceBanner
+          title="証跡"
+          description="対策を確認するための資料・記録を、基準ごとに整理します。添付は1件10MBまで、7日後に自動削除されます。"
+          icon={FolderCheck}
+        >
+          {workspaceFeedback}
+        </WorkspaceBanner>
         <EvidencePanel
           entries={evidence}
           persistence={persistence}
@@ -476,7 +598,15 @@ export default function WorkspacePages({
   if (page === "schedule")
     return (
       <>
-        {workspaceFeedback}
+        <WorkspaceBanner
+          title="予定・お知らせ"
+          description="点検・更新の予定と、社員への研修・確認をまとめます。"
+          icon={CalendarDays}
+        >
+          <a className="primary" href="/education">
+            社員向けの研修・確認 →
+          </a>
+        </WorkspaceBanner>
         <div className="module-toolbar">
           <div className="segmented">
             {[
@@ -492,11 +622,25 @@ export default function WorkspacePages({
               </button>
             ))}
           </div>
+          {workspaceFeedback}
         </div>
         <div className="module-columns">
-          <section className="card module-table">
+          <section className="card module-table schedule-calendar-panel">
+            <WorkspaceCalendar
+              now={now}
+              entries={plans.filter((p) => p.done === (tab === "done"))}
+              selected={calendarDay}
+              onSelect={(day) => {
+                setCalendarDay(day);
+                if (day) setPlanDate(day);
+              }}
+            />
             {plans
-              .filter((plan) => plan.done === (tab === "done"))
+              .filter(
+                (plan) =>
+                  plan.done === (tab === "done") &&
+                  (!calendarDay || plan.date === calendarDay),
+              )
               .map((plan, index) => (
                 <div className="plan-row" key={index}>
                   <span className="plan-date">
@@ -518,10 +662,21 @@ export default function WorkspacePages({
                   </button>
                 </div>
               ))}
-            {!plans.some((plan) => plan.done === (tab === "done")) && (
-              <Empty title="予定はありません">
+            {!plans.some(
+              (plan) =>
+                plan.done === (tab === "done") &&
+                (!calendarDay || plan.date === calendarDay),
+            ) && (
+              <WorkspaceEmpty
+                kind="calendar"
+                title={
+                  calendarDay
+                    ? "選択した日の予定はありません"
+                    : "予定はありません"
+                }
+              >
                 点検・更新など、準備に必要な予定をまとめます。
-              </Empty>
+              </WorkspaceEmpty>
             )}
           </section>
           <aside className="card module-form">
@@ -541,6 +696,7 @@ export default function WorkspacePages({
                 予定
                 <input
                   required
+                  placeholder="例：パスワードの定期確認"
                   maxLength={120}
                   value={planTitle}
                   onChange={(e) => setPlanTitle(e.target.value)}
@@ -565,100 +721,147 @@ export default function WorkspacePages({
   if (page === "report")
     return (
       <>
-        <div className="module-toolbar">
-          <div className="segmented">
-            <span className="selected">準備状況のまとめ</span>
-          </div>
+        <WorkspaceBanner
+          title="レポート"
+          description="チェックの自己回答から、準備状況をまとめます。"
+          icon={ChartNoAxesColumn}
+        >
           <button
             className="secondary"
             onClick={() =>
               downloadCSV("milqa-準備状況.csv", [
                 ["基準No.", "分野", "項目", "自己回答"],
-                ...data.items.map((item) => [
-                  item.id,
-                  item.category,
-                  item.title,
-                  answers.has(item.id)
-                    ? labels[answers.get(item.id)!]
-                    : "未回答",
+                ...data.items.map((i) => [
+                  i.id,
+                  i.category,
+                  i.title,
+                  answers.has(i.id) ? labels[answers.get(i.id)!] : "未回答",
                 ]),
               ])
             }
           >
-            一覧をCSVで受け取る
+            一覧をCSVで受け取る ↓
           </button>
+        </WorkspaceBanner>
+        <div className="workspace-stat-grid">
+          <WorkspaceStat
+            label={`目標 ${data.target ? `★${data.target}` : "未選択"} の自己回答`}
+            value={
+              <>
+                {counts.done}
+                <small>/ {data.items.length} 基準</small>
+              </>
+            }
+            note="「できている」の数"
+          />
+          <WorkspaceStat
+            label="準備・確認が必要"
+            value={
+              <>
+                {data.items.length - counts.done}
+                <small>基準</small>
+              </>
+            }
+            note={`未回答 ${counts.unanswered}・わからない ${counts.unknown}`}
+            symbol="!"
+            tone="peach"
+          />
+          <WorkspaceStat
+            label="回答した基準"
+            value={
+              <>
+                {data.items.length - counts.unanswered}
+                <small>/ {data.items.length} 基準</small>
+              </>
+            }
+            note="チェックを進めると更新されます"
+            symbol="✓"
+            tone="green"
+          />
         </div>
-        <div className="module-columns">
-          <div>
-            <div className="module-stats">
-              <div className="card">
-                <span>
-                  目標 {data.target ? `★${data.target}` : "未選択"} の自己回答
-                </span>
-                <strong>
-                  {counts.done}
-                  <small>/ {data.items.length} 基準</small>
-                </strong>
-                <div className="mini-track">
-                  <span
-                    style={{
-                      width: `${data.items.length ? (counts.done / data.items.length) * 100 : 0}%`,
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="card">
-                <span>準備・確認が必要</span>
-                <strong>
-                  {data.items.length - counts.done}
-                  <small>基準</small>
-                </strong>
-              </div>
+        <div className="module-columns report-reference-columns">
+          <section className="card report-categories">
+            <h2>回答の内訳</h2>
+            <div
+              className="report-answer-track"
+              role="img"
+              aria-label={`できている${counts.done}、一部できている${counts.partial}、できていない${counts.todo}、わからない${counts.unknown}、未回答${counts.unanswered}`}
+            >
+              {(
+                ["done", "partial", "todo", "unknown", "unanswered"] as const
+              ).map((k) => (
+                <span
+                  key={k}
+                  className={k}
+                  style={{
+                    width: `${data.items.length ? (counts[k] / data.items.length) * 100 : 0}%`,
+                  }}
+                />
+              ))}
             </div>
-            <section className="card report-categories">
-              <div className="panel-heading">
-                <h2>分野ごとの準備状況</h2>
-              </div>
-              <div className="category-progress">
-                {categories.map((name) => {
-                  const group = data.items.filter(
-                      (item) => item.category === name,
-                    ),
-                    done = group.filter(
-                      (item) => answers.get(item.id) === "done",
-                    ).length;
-                  return (
-                    <div className="category-progress-row" key={name}>
-                      <span>{name}</span>
-                      <div className="mini-track">
-                        <span
-                          style={{ width: `${(done / group.length) * 100}%` }}
-                        />
-                      </div>
-                      <small>
-                        {done}/{group.length}
-                      </small>
+            <div className="report-answer-legend">
+              {(
+                ["done", "partial", "todo", "unknown", "unanswered"] as const
+              ).map((k) => (
+                <span key={k}>
+                  <i className={k} />
+                  {k === "unanswered" ? "未回答" : labels[k]} {counts[k]}
+                </span>
+              ))}
+            </div>
+            <h2 className="report-category-title">分野ごとの準備状況</h2>
+            <div className="category-progress">
+              {categories.map((name, n) => {
+                const group = data.items.filter((i) => i.category === name),
+                  done = group.filter(
+                    (i) => answers.get(i.id) === "done",
+                  ).length;
+                return (
+                  <div
+                    className="category-progress-row"
+                    key={name}
+                    style={
+                      {
+                        "--category-color": categoryInk[n % 6],
+                      } as React.CSSProperties
+                    }
+                  >
+                    <span>{name}</span>
+                    <div className="mini-track">
+                      <span
+                        style={{ width: `${(done / group.length) * 100}%` }}
+                      />
                     </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
-          <aside className="card module-info">
-            <h2>準備状況のまとめ</h2>
+                    <small>
+                      {done}/{group.length}
+                    </small>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+          <aside className="card module-info report-summary">
+            <span className="summary-label">準備状況のまとめ</span>
             <p>
-              対象{data.items.length}基準のうち、{counts.done}
-              基準を「できている」と回答しています。
+              対象{data.items.length}基準のうち、
+              <strong>{counts.done}基準</strong>
+              を「できている」と回答しています。
             </p>
             <h3>これから確認すること</h3>
-            <p>
-              未回答 {counts.unanswered}基準・わからない {counts.unknown}
-              基準・一部できている {counts.partial}基準・できていない{" "}
-              {counts.todo}基準
-            </p>
+            {(["unanswered", "unknown", "partial", "todo"] as const).map(
+              (k) => (
+                <button
+                  key={k}
+                  className={k === "unknown" ? "attention" : ""}
+                  onClick={() => onChecklist(undefined, k)}
+                >
+                  <span>{k === "unanswered" ? "未回答" : labels[k]}</span>
+                  <b>{counts[k]}</b>
+                </button>
+              ),
+            )}
             <button className="primary" onClick={() => onChecklist()}>
-              チェックリストへ
-              <ArrowRight size={14} />
+              チェックリストへ →
             </button>
             <p className="disclaimer">
               自己回答にもとづく整理です。審査の合否・認定取得を示すものではありません。
