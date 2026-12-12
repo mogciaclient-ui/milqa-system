@@ -313,23 +313,25 @@ export default function PreparationApp() {
                 {p.id === "checklist" && data && (
                   <span className="nav-count">{needsPreparation.length}</span>
                 )}
-                {p.id === "regulations" && (
-                  <span
-                    className="nav-count"
-                    aria-label={
-                      regulationCount === null
-                        ? "規程の照合は未確認"
-                        : "規程の追記・確認が必要な基準数"
-                    }
-                    title={
-                      regulationCount === null
-                        ? "照合件数は未確認"
-                        : "追記・確認が必要"
-                    }
-                  >
-                    {regulationCount ?? "—"}
-                  </span>
-                )}
+                {p.id === "regulations" &&
+                  (page !== "home" ||
+                    (regulationCount !== null && regulationCount > 0)) && (
+                    <span
+                      className="nav-count"
+                      aria-label={
+                        regulationCount === null
+                          ? "規程の照合は未確認"
+                          : "規程の追記・確認が必要な基準数"
+                      }
+                      title={
+                        regulationCount === null
+                          ? "照合件数は未確認"
+                          : "追記・確認が必要"
+                      }
+                    >
+                      {regulationCount ?? "—"}
+                    </span>
+                  )}
               </button>
             </Fragment>
           ))}
@@ -419,19 +421,57 @@ export default function PreparationApp() {
             <>
               {page === "home" && (
                 <>
-                  <div className="dashboard-stats" aria-label="準備状況の概要">
-                    <section className="card metric-card progress-metric">
-                      <div
-                        className="progress-ring"
-                        style={{
-                          background: `conic-gradient(var(--yellow) ${completion}%, var(--line) 0)`,
-                        }}
-                      >
-                        <span>
+                  <section className="home-welcome">
+                    <div
+                      className="welcome-ring"
+                      style={{
+                        background: `conic-gradient(#1b1b1b ${Math.max(completion, 0.5)}%, white 0)`,
+                      }}
+                    >
+                      <div>
+                        <strong>
                           {completion}
                           <small>%</small>
+                        </strong>
+                        <span>
+                          {data.target ? `★${data.target}の準備` : "目標を選ぶ"}
                         </span>
                       </div>
+                    </div>
+                    <div className="welcome-copy">
+                      <h1>
+                        {data.target
+                          ? `★${data.target}に向けて、${counts?.done ? "次の1歩を進めましょう" : "最初の1歩を踏み出しましょう"}`
+                          : "目標の星を選んで、最初の1歩を踏み出しましょう"}
+                      </h1>
+                      <p>
+                        {data.items.length}項目のうち{answered}項目に回答済み。
+                        {needsPreparation[0]
+                          ? `まずは「${needsPreparation[0].category}」の${data.items.filter((i) => i.category === needsPreparation[0].category).length}項目から始めるのがおすすめです。`
+                          : "回答した内容を確認して、次の準備へ進みましょう。"}
+                      </p>
+                    </div>
+                    <button
+                      className="welcome-action"
+                      onClick={() => go(data.target ? "checklist" : "summary")}
+                    >
+                      チェックを進める <ArrowRight size={18} />
+                    </button>
+                    <span className="welcome-spark" aria-hidden="true">
+                      ✦
+                    </span>
+                    <span className="welcome-decoration" aria-hidden="true">
+                      ★
+                    </span>
+                  </section>
+                  <div className="dashboard-stats" aria-label="準備状況の概要">
+                    <section className="card metric-card progress-metric">
+                      <span
+                        className="metric-symbol metric-yellow"
+                        aria-hidden="true"
+                      >
+                        ★
+                      </span>
                       <div>
                         <p>
                           {data.target
@@ -449,53 +489,69 @@ export default function PreparationApp() {
                       className="card metric-card metric-link"
                       onClick={() => go("summary")}
                     >
-                      <p>準備・確認が必要</p>
-                      <strong>
-                        {needsPreparation.length}
-                        <small> 項目</small>
-                      </strong>
-                      <div className="status-track" aria-hidden="true">
-                        <span style={{ flex: counts?.partial || 0 }} />
-                        <span
-                          style={{
-                            flex: (counts?.todo || 0) + (counts?.unknown || 0),
-                          }}
-                        />
-                        <span style={{ flex: counts?.unanswered || 0 }} />
-                      </div>
-                      <span>
-                        一部 {counts?.partial || 0} · 未対応・不明{" "}
-                        {(counts?.todo || 0) + (counts?.unknown || 0)} · 未回答{" "}
-                        {counts?.unanswered || 0}
+                      <span
+                        className="metric-symbol metric-peach"
+                        aria-hidden="true"
+                      >
+                        !
                       </span>
+                      <div className="metric-copy">
+                        <p>準備・確認が必要</p>
+                        <strong>
+                          {needsPreparation.length}
+                          <small> 項目</small>
+                        </strong>
+                        <span>
+                          {counts?.partial ? `一部 ${counts.partial} · ` : ""}
+                          未対応・不明{" "}
+                          {(counts?.todo || 0) + (counts?.unknown || 0)} ·
+                          未回答 {counts?.unanswered || 0}
+                        </span>
+                      </div>
                     </button>
                     <button
                       className="card metric-card metric-link"
                       onClick={() => go("checklist")}
                     >
-                      <p>回答した項目</p>
-                      <strong>
-                        {answered}
-                        <small> / {data.items.length} 項目</small>
-                      </strong>
-                      <span className="metric-action">
-                        チェックを進める <ArrowRight size={13} />
+                      <span
+                        className="metric-symbol metric-green"
+                        aria-hidden="true"
+                      >
+                        ✓
                       </span>
+                      <div className="metric-copy">
+                        <p>回答した項目</p>
+                        <strong>
+                          {answered}
+                          <small> / {data.items.length} 項目</small>
+                        </strong>
+                        <span className="metric-action">
+                          チェックを進める <ArrowRight size={13} />
+                        </span>
+                      </div>
                     </button>
                     <button
                       className="card metric-card metric-link"
                       onClick={() => go("documents")}
                     >
-                      <p>ダウンロードできる文書</p>
-                      <strong>
-                        {availableDocuments.length}
-                        <small> 件</small>
-                      </strong>
-                      <span className={nearestExpiry ? "expiry-hint" : ""}>
-                        {nearestExpiry
-                          ? `最短期限：${date(nearestExpiry.expiresAt)} JST`
-                          : "文書の作成・確認へ"}
+                      <span
+                        className="metric-symbol metric-blue"
+                        aria-hidden="true"
+                      >
+                        ↓
                       </span>
+                      <div className="metric-copy">
+                        <p>ダウンロードできる文書</p>
+                        <strong>
+                          {availableDocuments.length}
+                          <small> 件</small>
+                        </strong>
+                        <span className={nearestExpiry ? "expiry-hint" : ""}>
+                          {nearestExpiry
+                            ? `最短期限 ${date(nearestExpiry.expiresAt)}`
+                            : "文書の作成・確認へ"}
+                        </span>
+                      </div>
                     </button>
                   </div>
                   <div className="dashboard-grid">
@@ -503,9 +559,13 @@ export default function PreparationApp() {
                       <section className="card star-panel">
                         <div className="panel-heading">
                           <h2>★のステップ</h2>
-                          <span>
+                          <button
+                            className="star-declaration-caption"
+                            onClick={() => go("declaration")}
+                            aria-label="★1・★2の宣言手続きの準備を開く"
+                          >
                             ★1・★2：SECURITY ACTION ／ ★3・★4：SCSに向けた準備
-                          </span>
+                          </button>
                         </div>
                         <div className="star-grid star-symbol-steps">
                           {[1, 2, 3, 4].map((n) => (
@@ -568,15 +628,8 @@ export default function PreparationApp() {
                           ))}
                         </div>
 
-                        <button
-                          className="home-declaration-link"
-                          onClick={() => go("declaration")}
-                        >
-                          ★1・★2の宣言手続きの準備
-                          <ArrowRight size={14} />
-                        </button>
                         <div className="category-progress">
-                          {categories.map((name) => {
+                          {categories.map((name, categoryIndex) => {
                             const group = data.items.filter(
                               (i) => i.category === name,
                             );
@@ -584,7 +637,22 @@ export default function PreparationApp() {
                               (i) => answerMap.get(i.id)?.status === "done",
                             ).length;
                             return (
-                              <div className="category-progress-row" key={name}>
+                              <div
+                                className="category-progress-row"
+                                key={name}
+                                style={
+                                  {
+                                    "--category-color": [
+                                      "#f5b800",
+                                      "#ed7961",
+                                      "#5d8af4",
+                                      "#39a27b",
+                                      "#9b75dc",
+                                      "#e88db5",
+                                    ][categoryIndex % 6],
+                                  } as React.CSSProperties
+                                }
+                              >
                                 <span title={name}>{name}</span>
                                 <div className="mini-track">
                                   <span
@@ -653,6 +721,12 @@ export default function PreparationApp() {
                               : "まずは目標の星を選びましょう。"}
                           </p>
                         )}
+                        <div className="home-chat-hint">
+                          <span aria-hidden="true">★</span>
+                          <p>
+                            「わからない」の項目は、milqa.に聞くと答え方のヒントがもらえます。
+                          </p>
+                        </div>
                       </section>
                       <section className="card home-documents-panel">
                         <div className="panel-heading">
@@ -681,9 +755,22 @@ export default function PreparationApp() {
                             </span>
                             <span>
                               <b>{documentNames[document.kind]}</b>
-                              <small>期限 {date(document.expiresAt)} JST</small>
+                              <small>
+                                ダウンロード期限 {date(document.expiresAt)} JST
+                              </small>
                             </span>
-                            <ChevronRight size={14} />
+                            <span className="document-days">
+                              あと
+                              {Math.max(
+                                1,
+                                Math.ceil(
+                                  (Date.parse(document.expiresAt) -
+                                    Date.now()) /
+                                    86400000,
+                                ),
+                              )}
+                              日
+                            </span>
                           </button>
                         ))}
                         {!availableDocuments.length && (
@@ -691,12 +778,33 @@ export default function PreparationApp() {
                             作成した文書がここに表示されます。
                           </p>
                         )}
+                        <div className="home-document-suggestions">
+                          <h3>ほかにつくれる文書</h3>
+                          {(["procedure", "consultation"] as DocumentKind[])
+                            .filter(
+                              (k) =>
+                                !availableDocuments.some((d) => d.kind === k),
+                            )
+                            .map((k) => (
+                              <button
+                                key={k}
+                                onClick={() => {
+                                  setKind(k);
+                                  setJob(null);
+                                  setDraft(null);
+                                  go("documents");
+                                }}
+                              >
+                                <span>{documentNames[k]}</span>
+                                <b>＋ つくる</b>
+                              </button>
+                            ))}
+                        </div>
                         <button
                           className="home-document-action"
                           onClick={() => go("documents")}
                         >
-                          文書の下書きを作る
-                          <ArrowRight size={14} />
+                          ＋ 文書の下書きを作る
                         </button>
                       </section>
                     </aside>
