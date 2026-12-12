@@ -30,6 +30,9 @@ do $$declare s jsonb;begin
  s:=public.milqa_education('start',jsonb_build_object('id',current_setting('milqa.test.delivery')));
  if jsonb_array_length(s#>'{attempts,0,questions}')<>30 or s#>'{attempts,0,questions,0}' ? 'correct' or s#>'{attempts,0,questions,0}' ? 'explanation' then raise exception 'answer key disclosed before submission';end if;
  perform set_config('milqa.test.attempt',s#>>'{attempts,0,id}',true);
+ s:=public.milqa_education('draft',jsonb_build_object('id',current_setting('milqa.test.attempt'),'answers','[true,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]'::jsonb));
+ if s#>'{attempts,0,answers,0}'<>'true'::jsonb or s#>'{attempts,0,answers,1}'<>'null'::jsonb then raise exception 'partial answers did not persist';end if;
+ s:=public.milqa_education('start',jsonb_build_object('id',current_setting('milqa.test.delivery')));if s#>>'{attempts,0,id}'<>current_setting('milqa.test.attempt') then raise exception 'resume created a new attempt';end if;
 end;$$;
 reset role;
 do $$declare answers jsonb;begin
