@@ -55,7 +55,7 @@ export default async function Account() {
             <dt>本人確認</dt>
             <dd>多要素認証を確認済み</dd>
           </dl>
-          <div className="account-footer">
+          <div className="account-footer"><Link className="secondary" href="/education">研修・訓練</Link>
             <Link className="primary" href="/workspace">
               準備画面へ
             </Link>

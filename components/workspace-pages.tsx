@@ -669,99 +669,13 @@ export default function WorkspacePages({
     );
   if (page === "training")
     return (
-      <>
-        {workspaceFeedback}
-        <div className="module-stats">
-          <div className="card">
-            <span>研修・確認</span>
-            <strong>
-              {training.length}
-              <small>件</small>
-            </strong>
-          </div>
-          <div className="card">
-            <span>管理者が記録した完了</span>
-            <strong>
-              {training.filter((t) => t.done).length}
-              <small>件</small>
-            </strong>
-          </div>
-        </div>
-        <div className="module-columns">
-          <section className="card module-table">
-            {training.map((item, index) => (
-              <div className="training-row" key={index}>
-                <span className="status-pill">
-                  {item.done ? "完了" : "これから"}
-                </span>
-                <div>
-                  <b>{item.title}</b>
-                  <small>{item.person}</small>
-                </div>
-                <button
-                  className="secondary"
-                  onClick={() =>
-                    setTraining(
-                      training.map((t, n) =>
-                        n === index ? { ...t, done: !t.done } : t,
-                      ),
-                    )
-                  }
-                >
-                  {item.done ? "未完了に戻す" : "完了を記録"}
-                </button>
-              </div>
-            ))}
-            {!training.length && (
-              <Empty title="研修・確認はまだありません">
-                社員に確認してもらう内容と、その状況をまとめます。
-              </Empty>
-            )}
-          </section>
-          <aside className="card module-form">
-            <h2>研修・確認を登録</h2>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!trainingTitle.trim() || !person.trim()) return;
-                setTraining([
-                  ...training,
-                  {
-                    title: trainingTitle.trim(),
-                    person: person.trim(),
-                    done: false,
-                  },
-                ]);
-                setTrainingTitle("");
-                setPerson("");
-              }}
-            >
-              <label>
-                タイトル
-                <input
-                  maxLength={120}
-                  required
-                  value={trainingTitle}
-                  onChange={(e) => setTrainingTitle(e.target.value)}
-                />
-              </label>
-              <label>
-                対象者
-                <input
-                  required
-                  maxLength={80}
-                  value={person}
-                  onChange={(e) => setPerson(e.target.value)}
-                />
-              </label>
-              <button className="primary">登録する</button>
-              <p>
-                社員への配信はまだ行いません。完了状況は管理者が記録します。
-              </p>
-            </form>
-          </aside>
-        </div>
-      </>
+      <section className="card module-paper">
+        <h2>社員向けの研修・訓練</h2>
+        <p>社員管理、クイズ、メール訓練と結果を確認できます。</p>
+        <a className="primary" href="/education">
+          研修・訓練を開く
+        </a>
+      </section>
     );
   if (page === "questionnaire")
     return (

@@ -12,6 +12,7 @@
   },
   "include": [
     "lib/auth/**/*.ts",
-    "lib/preparation/**/*.ts"
+    "lib/preparation/**/*.ts",
+    "lib/education/**/*.ts"
   ]
 }

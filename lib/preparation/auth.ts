@@ -3,8 +3,13 @@ import { authConfig, cookieName, requestMatches } from "../auth/config";
 import { KagimoClient } from "../auth/oidc";
 import { authHeaders } from "../auth/routes";
 import { AppError } from "./errors";
+import { PreparationRepository } from "./repository";
 import { ZodError } from "zod";
-export async function session(req: NextRequest, write = false) {
+export async function session(
+  req: NextRequest,
+  write = false,
+  education = false,
+) {
   const config = authConfig(process.env);
   if (
     !requestMatches(
@@ -29,6 +34,14 @@ export async function session(req: NextRequest, write = false) {
   }
   if (current.identity.companies.length !== 1)
     throw new AppError(403, "アカウントの所属会社を確認してください。");
+  const context = await new PreparationRepository(current.token).call<{
+    blocked: boolean;
+  }>("milqa_education", { p_action: "identity" });
+  if (context.blocked && !education)
+    throw new AppError(
+      423,
+      "社長・担当者への報告確認待ちです。研修ページで案内を確認してください。",
+    );
   return current;
 }
 export function json(data: unknown, status = 200) {

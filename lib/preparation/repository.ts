@@ -3,6 +3,7 @@ import { cloudConfig } from "../cloud-config";
 import { AppError } from "./errors";
 import type { Preparation, DocumentJob, DocumentKind } from "./model";
 const names = [
+  "milqa_education",
   "milqa_file_create",
   "milqa_file_list",
   "milqa_file_get",

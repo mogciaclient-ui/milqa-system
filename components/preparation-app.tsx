@@ -129,7 +129,25 @@ export default function PreparationApp() {
   }, []);
   useEffect(() => {
     let active = true;
-    api<Preparation>("/api/preparation")
+    const educationReturn = sessionStorage.getItem("milqa.education.return");
+    if (
+      educationReturn &&
+      /^\/education(?:\?(?:drill|quiz)=[0-9a-f-]{36})?$/i.test(educationReturn)
+    ) {
+      sessionStorage.removeItem("milqa.education.return");
+      window.location.replace(educationReturn);
+      return;
+    }
+    api<{ manager: boolean; personId: string | null; blocked: boolean }>(
+      "/api/education",
+    )
+      .then((ctx) => {
+        if (ctx.blocked || (!ctx.manager && ctx.personId)) {
+          window.location.replace("/education");
+          return new Promise<Preparation>(() => {});
+        }
+        return api<Preparation>("/api/preparation");
+      })
       .then((p) => {
         if (active) {
           setData(p);
@@ -729,7 +747,7 @@ export default function PreparationApp() {
                     {page === "schedule" && (
                       <button
                         className="secondary"
-                        onClick={() => go("training")}
+                        onClick={() => window.location.assign("/education")}
                       >
                         社員向けの研修・確認
                         <ArrowRight size={14} />

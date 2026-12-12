@@ -8,3 +8,4 @@ GOOGLE_CLOUD_PROJECT: mogcia-milqa-prod
 MILQA_GCS_BUCKET: mogcia-milqa-prod-temporary
 MILQA_AI_ENABLED: '1'
 MILQA_AI_MODEL: gpt-6.2-sol
+MILQA_EDUCATION_DELIVERY_ENABLED: '1'

@@ -39,13 +39,16 @@ jobs:
     env:
       PROJECT_ID: mogcia-milqa-prod
       REGION: asia-northeast1
+      EDUCATION_IMAGE: asia-northeast1-docker.pkg.dev/mogcia-milqa-prod/milqa/education-worker:${{ github.sha }}
       IMAGE: asia-northeast1-docker.pkg.dev/mogcia-milqa-prod/milqa/app:${{ github.sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Build production image
-        run: docker build --tag "$IMAGE" .
+        run: |
+          docker build --tag "$IMAGE" .
+          docker build --target education-worker --tag "$EDUCATION_IMAGE" .
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           project_id: mogcia-milqa-prod
@@ -56,8 +59,9 @@ jobs:
         run: |
           gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
           docker push "$IMAGE"
+          docker push "$EDUCATION_IMAGE"
       - name: Deploy service and cleanup job
-        run: bash deploy/release.sh "$IMAGE"
+        run: bash deploy/release.sh "$IMAGE" "$EDUCATION_IMAGE"
       - name: Verify production
         run: |
           curl --fail --silent --show-error --retry 5 --retry-delay 5 --max-time 30 https://www.milqa.me/api/health
