@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.env*
+tmp/
+*.tsbuildinfo
+
+.test-build/
+
+
+.vercel/
+
+__pycache__/
+*.pyc
+
+supabase/.temp/
+
+.DS_Store

@@ -1,0 +1,10 @@
+MILQA_APP_ORIGIN: https://www.milqa.me
+MILQA_KAGIMO_ENABLED: '1'
+MILQA_KAGIMO_ISSUER: https://www.kagimo.app
+MILQA_KAGIMO_CLIENT_ID: milqa
+MILQA_CLOUD_ENABLED: '1'
+MILQA_SUPABASE_URL: https://sviwrwzhpoqhmuwopftd.supabase.co
+GOOGLE_CLOUD_PROJECT: mogcia-milqa-prod
+MILQA_GCS_BUCKET: mogcia-milqa-prod-temporary
+MILQA_AI_ENABLED: '1'
+MILQA_AI_MODEL: gpt-6.2-sol

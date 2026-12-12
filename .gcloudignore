@@ -1,0 +1,12 @@
+.git
+.env*
+.vercel
+node_modules
+.next
+.test-build
+*.tsbuildinfo
+tests
+db
+supabase
+data/sources
+tmp

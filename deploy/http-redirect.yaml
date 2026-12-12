@@ -1,0 +1,6 @@
+name: milqa-http
+defaultUrlRedirect:
+  hostRedirect: www.milqa.me
+  httpsRedirect: true
+  redirectResponseCode: MOVED_PERMANENTLY_DEFAULT
+  stripQuery: false
