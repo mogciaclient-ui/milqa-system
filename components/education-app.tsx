@@ -245,7 +245,7 @@ export default function EducationApp() {
                   <h2>自分のクイズ</h2>
                   {!state.personId && (
                     <p>
-                      社員の登録して本人確認の招待を送るされると、ここにクイズが表示されます。社長は「社員・配信・結果」から管理できます。
+                      クイズの配信対象になると、ここに受験案内が表示されます。社長は「社員・配信・結果」から管理できます。
                     </p>
                   )}
                   {state.deliveries
@@ -813,7 +813,7 @@ export default function EducationApp() {
                 <section className="card module-form">
                   <h2>最新情報からAIで教材の下書きを作成</h2>
                   <p>
-                    IPA・JPCERT/CC・警察庁の公開情報を検索し、指定済みのOpenAIモデルで作成します。会社や社員の情報は送信しません。公開前に内容と出典を確認してください。
+                    IPA・JPCERT/CC・警察庁の公開情報を検索し、指定済みのOpenAIモデルで作成します。登録済みの会社・社員情報は送信しません。入力するテーマにも個人情報や社内情報を含めず、公開前に内容と出典を確認してください。
                   </p>
                   <label>
                     テーマ
