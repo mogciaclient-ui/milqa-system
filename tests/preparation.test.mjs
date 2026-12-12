@@ -54,5 +54,4 @@ test('Japanese draft produces real Word and PDF files without document storage o
  const draft=draftSchema.parse({title:'情報セキュリティ基本方針',sections:[{heading:'確認事項',text:'【要確認】実施している対策を確認してください。\nこれは利用者確認用の下書きです。'}]});
  const word=await renderWord(draft);assert.equal(word.subarray(0,2).toString(),'PK');
  const pdf=await renderPdf(draft);assert.equal(pdf.subarray(0,4).toString(),'%PDF');assert.ok(pdf.length>1000);
- const {writeFile}=await import('node:fs/promises');await writeFile('/private/tmp/milqa-v2-document.pdf',pdf);await writeFile('/private/tmp/milqa-v2-document.docx',word);
 });

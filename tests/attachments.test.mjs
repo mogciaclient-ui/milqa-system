@@ -52,7 +52,6 @@ test("Excel imports selected rows, exports only approved cells and preserves all
       "",
     );
   assert.equal(strip(original), strip(changed));
-  await fs.writeFile("/private/tmp/milqa-export-verified.xlsx", output);
 });
 async function changedSheet(transform) {
   const b = await xlsx.loadXlsx(input),
