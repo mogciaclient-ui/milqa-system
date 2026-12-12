@@ -1,0 +1,65 @@
+name: Deploy Cloud Run production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: milqa-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: mogcia-milqa-prod
+      REGION: asia-northeast1
+      IMAGE: asia-northeast1-docker.pkg.dev/mogcia-milqa-prod/milqa/app:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build production image
+        run: docker build --tag "$IMAGE" .
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          project_id: mogcia-milqa-prod
+          workload_identity_provider: projects/649988649997/locations/global/workloadIdentityPools/milqa-github/providers/milqa-system
+          service_account: milqa-deploy@mogcia-milqa-prod.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      - name: Push image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker push "$IMAGE"
+      - name: Deploy service and cleanup job
+        run: bash deploy/release.sh "$IMAGE"
+      - name: Verify production
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --max-time 30 https://www.milqa.me/api/health
+          status=$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' https://www.milqa.me/api/files)
+          test "$status" = 401

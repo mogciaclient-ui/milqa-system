@@ -10,3 +10,4 @@ db
 supabase
 data/sources
 tmp
+gha-creds-*.json
