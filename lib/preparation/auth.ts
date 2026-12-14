@@ -5,11 +5,13 @@ import { authHeaders } from "../auth/routes";
 import { AppError } from "./errors";
 import { PreparationRepository } from "./repository";
 import { ZodError } from "zod";
+import { localRequest, localIdentity, localToken } from '../auth/local-development';
 export async function session(
   req: NextRequest,
   write = false,
   education = false,
 ) {
+  if (localRequest(req, write)) return {identity:localIdentity(), token:localToken};
   const config = authConfig(process.env);
   if (
     !requestMatches(

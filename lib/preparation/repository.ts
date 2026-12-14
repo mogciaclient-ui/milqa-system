@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { localDevelopment, localToken } from '../auth/local-development';
+import { localRPC } from './local-database';
 import { cloudConfig } from "../cloud-config";
 import { AppError } from "./errors";
 import type { Preparation, DocumentJob, DocumentKind } from "./model";
@@ -24,8 +26,13 @@ const names = [
 ] as const;
 type Name = (typeof names)[number];
 export class PreparationRepository {
-  private db;
+  private db?: ReturnType<typeof createClient<any>>;
+  private local = false;
   constructor(token: string, env = process.env, fetcher: typeof fetch = fetch) {
+    if (token === localToken && localDevelopment(env)) {
+      this.local = true;
+      return;
+    }
     const config = cloudConfig(env);
     this.db = createClient(config.url, config.key, {
       accessToken: async () => token,
@@ -64,7 +71,8 @@ export class PreparationRepository {
     });
   }
   async call<T>(name: Name, params: Record<string, unknown> = {}): Promise<T> {
-    const { data, error } = await this.db.rpc(name, params);
+    if (!names.includes(name)) throw new AppError(403, '許可されていない操作です。');
+    const { data, error } = this.local ? await localRPC(name, params) : await this.db!.rpc(name, params);
     if (error) {
       if (error.code === "42501")
         throw new AppError(403, "この操作に必要な権限がありません。");
@@ -80,7 +88,7 @@ export class PreparationRepository {
           429,
           "文書作成が多くなっています。しばらくしてからお試しください。",
         );
-      if (["22023", "23514", "23503"].includes(error.code))
+      if (["22023", "23514", "23503"].includes(error.code || ''))
         throw new AppError(400, "入力内容を確認してください。");
       throw new AppError(503, "データを読み書きできませんでした。");
     }

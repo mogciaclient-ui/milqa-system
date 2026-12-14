@@ -13,6 +13,7 @@ export default function Login() {
       .then((s) => {
         setEnabled(s.enabled === true);
         setAuthenticated(s.authenticated === true);
+        if (s.authenticated === true && s.development === true) window.location.replace('/workspace');
       })
       .catch(() => setError("ログイン設定を確認できませんでした。"));
     const state = new URL(window.location.href).searchParams.get("login");

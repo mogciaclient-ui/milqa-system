@@ -1,4 +1,5 @@
 import {popupResult} from "./native-login";
+import { localRequest, localIdentity } from './local-development';
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import {
@@ -120,6 +121,7 @@ export async function callback(req: NextRequest) {
   return response;
 }
 export async function session(req: NextRequest) {
+  if (localRequest(req)) return NextResponse.json({enabled:true, authenticated:true, development:true, identity:localIdentity()}, {headers:authHeaders});
   const status = authStatus(process.env);
   if (!status.enabled)
     return NextResponse.json(
