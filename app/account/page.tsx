@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { authConfig, cookieName } from "../../lib/auth/config";
 import { KagimoClient, type Identity } from "../../lib/auth/oidc";
+import SessionWatch from '../../components/session-watch';
 export const dynamic = "force-dynamic";
 export default async function Account() {
   let identity: Identity;
@@ -18,6 +19,7 @@ export default async function Account() {
   const company = identity.companies[0];
   return (
     <main className="account-page">
+      <SessionWatch />
       <header className="account-header">
         <Link href="/workspace">
           <img src="/milqa-logo.svg" alt="milqa." width="110" />

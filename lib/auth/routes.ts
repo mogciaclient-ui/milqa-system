@@ -147,7 +147,7 @@ export async function session(req: NextRequest) {
   try {
     const identity = await new KagimoClient(c).read(cookie);
     return NextResponse.json(
-      { ...status, authenticated: true, identity },
+      { ...status, authenticated: true, identity, expiresAt: (identity.authTime + 3600) * 1000 },
       { headers: authHeaders },
     );
   } catch {

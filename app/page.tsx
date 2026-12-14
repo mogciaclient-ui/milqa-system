@@ -14,13 +14,15 @@ export default function Login() {
       .then((s) => {
         setEnabled(s.enabled === true);
         setAuthenticated(s.authenticated === true);
-        if (s.authenticated === true && s.development === true)
+        if (s.authenticated === true)
           window.location.replace("/workspace");
       })
       .catch(() => setError("ログイン設定を確認できませんでした。"));
     const state = new URL(window.location.href).searchParams.get("login");
     if (state === "failed" || state === "unavailable")
       setError("ログインを完了できませんでした。もう一度お試しください。");
+    if (state === "expired")
+      setError("ログインの有効期限が切れました。もう一度本人確認してください。");
   }, []);
   const star =
     "M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z";
