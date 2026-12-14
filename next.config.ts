@@ -3,7 +3,11 @@ const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: process.cwd(),
   serverExternalPackages: ["pdfkit", "@google-cloud/storage"],
-  outputFileTracingIncludes: { "/api/documents/**": ["./public/fonts/**"] },
+  outputFileTracingIncludes: {
+    "/api/documents/**": ["./public/fonts/**"],
+    // 公式アセスメントシートのひな形（data/sources は本番イメージに含めないので別に置く）
+    "/api/assessment/**": ["./templates/**"],
+  },
   logging: { incomingRequests: { ignore: [/\/api\/auth\/callback(?:\?|$)/] } },
   async headers() {
     return [

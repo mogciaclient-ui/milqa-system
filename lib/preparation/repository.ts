@@ -107,10 +107,12 @@ export class PreparationRepository {
     itemId: string,
     status: string | null,
     expectedUpdatedAt: string | null,
+    details: Record<string, unknown> = {},
   ) {
     return this.call<Preparation>("milqa_prepare_answer", {
       p_item: itemId,
       p_status: status,
+      p_details: details,
       p_expected: expectedUpdatedAt,
     });
   }

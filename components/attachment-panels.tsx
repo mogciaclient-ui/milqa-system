@@ -48,10 +48,13 @@ export function EvidencePanel({
   entries,
   persistence,
   data,
+  preset,
 }: {
   entries: EvidenceEntry[];
   persistence: Persistence;
   data: Preparation;
+  /** 「証拠を登録」から来たときに、対応する基準を選んだ状態でフォームを開く */
+  preset?: { item: string; nonce: number };
 }) {
   const { files, refresh, error: fileError } = useFiles();
   const [category, setCategory] = useState("all");
@@ -74,6 +77,14 @@ export function EvidencePanel({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [inputKey, setInputKey] = useState(0);
+  useEffect(() => {
+    if (!preset) return;
+    setEditing(null);
+    setItem(preset.item);
+    document
+      .getElementById("evidence-form")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [preset]);
   function reset() {
     setEditing(null);
     setName("");
@@ -164,15 +175,15 @@ export function EvidencePanel({
   return (
     <>
       <p className="muted">
-        証跡の情報は保存されます。添付は1件10MBまで、7日後に自動削除されます。必要な原本はお手元で保管してください。
+        証拠の情報は保存されます。添付は1件10MBまで、7日後に自動削除されます。必要な原本はお手元で保管してください。
       </p>
       {(error || fileError) && <p role="alert">{error || fileError}</p>}
       <div className="module-columns">
         <section className="card module-paper">
           <div className="panel-heading">
-            <h2>登録した証跡（{entries.length}件）</h2>
+            <h2>登録した証拠（{entries.length}件）</h2>
             <select
-              aria-label="証跡の分野"
+              aria-label="証拠の分野"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
@@ -246,18 +257,18 @@ export function EvidencePanel({
               kind="folder"
               title={
                 entries.length
-                  ? "該当する証跡はありません"
-                  : "まだ証跡がありません"
+                  ? "該当する証拠はありません"
+                  : "まだ証拠がありません"
               }
             >
-              証跡の名前と対応する基準を登録できます。
+              証拠の名前と対応する基準を登録できます。
               <br />
               フォームから1件目を追加しましょう。
             </WorkspaceEmpty>
           )}
         </section>
-        <aside className="card module-form">
-          <h2>{editing === null ? "証跡を追加" : "証跡を編集"}</h2>
+        <aside className="card module-form" id="evidence-form">
+          <h2>{editing === null ? "証拠を追加" : "証拠を編集"}</h2>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -268,7 +279,7 @@ export function EvidencePanel({
               disabled={busy || persistence.saving || !persistence.ready}
             >
               <label>
-                証跡の名前
+                証拠の名前（例：PC管理台帳、点検の記録）
                 <input
                   required
                   maxLength={120}

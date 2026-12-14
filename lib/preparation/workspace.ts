@@ -1,11 +1,15 @@
 import { z } from "zod";
+import { scopeQuestionIds, scopeUnits } from "./scope";
+import { registrationSchema } from "./registration";
 export const sectionNames = [
+  "scope",
   "evidence",
   "schedule",
   "training",
   "questionnaire",
   "declaration",
   "regulations",
+  "registration",
 ] as const;
 export const sectionName = z.enum(sectionNames);
 const title = z.string().trim().min(1).max(120);
@@ -56,7 +60,25 @@ export const questionEntry = z
 export type EvidenceEntry = z.infer<typeof evidenceEntry>;
 export type QuestionEntry = z.infer<typeof questionEntry>;
 export type WorkbookSource = z.infer<typeof workbookSchema>;
+/** 適用範囲（はじめに）の答え。公式の質問番号ごとの文章 */
+export const scopeSchema = z
+  .object({
+    unit: z.enum(scopeUnits).optional(),
+    answers: z
+      .object(
+        Object.fromEntries(
+          scopeQuestionIds.map((id) => [id, z.string().max(4000).optional()]),
+        ) as Record<
+          (typeof scopeQuestionIds)[number],
+          z.ZodOptional<z.ZodString>
+        >,
+      )
+      .strict(),
+  })
+  .strict();
+export type ScopeData = z.infer<typeof scopeSchema>;
 export const workspaceSchemas = {
+  scope: scopeSchema,
   evidence: z.object({ entries: z.array(evidenceEntry).max(200) }).strict(),
   schedule: z
     .object({
@@ -95,6 +117,7 @@ export const workspaceSchemas = {
       results: z.array(regulationResult).max(184),
     })
     .strict(),
+  registration: registrationSchema,
 };
 export type SectionName = z.infer<typeof sectionName>;
 export type WorkspaceSection = {

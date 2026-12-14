@@ -402,6 +402,49 @@ const escapeXML = (s: string) =>
         "'": "&apos;",
       })[c]!,
   );
+/**
+ * シートXMLの1セルを文字列（inlineStr）で書き換える。セルがなければ行の中の正しい位置に足す。
+ * 数式のセルは上書きしない。
+ */
+export function setInlineCell(source: string, ref: string, text: string) {
+  const m = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(ref);
+  if (!m) throw new AppError(400, "セルの位置を確認できません。");
+  const column = m[1],
+    rowNumber = Number(m[2]);
+  const cellPattern = new RegExp(
+    `<((?:[\\w]+:)?c)\\b([^>]*\\br=["']${ref}["'][^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/\\1>)`,
+  );
+  const old = cellPattern.exec(source);
+  if (old && /<(?:\w+:)?f\b/.test(old[3] || ""))
+    throw new AppError(400, `${ref}の数式は上書きできません。`);
+  const tag = old?.[1] || (/<([\w]+:)row\b/.exec(source)?.[1] || "") + "c";
+  let attributes = old?.[2] || ` r="${ref}"`;
+  attributes = attributes
+    .replace(/\/\s*$/, "")
+    .replace(/\s+t\s*=\s*["'][^"']*["']/g, "");
+  const ns = tag.includes(":") ? tag.split(":")[0] + ":" : "";
+  const replacement = `<${tag}${attributes} t="inlineStr"><${ns}is><${ns}t xml:space="preserve">${escapeXML(text)}</${ns}t></${ns}is></${tag}>`;
+  if (old) return source.replace(cellPattern, () => replacement);
+  const rowPattern = new RegExp(
+    `(<((?:[\\w]+:)?row)\\b[^>]*\\br=["']${rowNumber}["'][^>]*>)([\\s\\S]*?)(<\\/\\2>)`,
+  );
+  const rowMatch = rowPattern.exec(source);
+  if (!rowMatch) throw new AppError(400, "回答の行が見つかりません。");
+  let cells = rowMatch[3],
+    inserted = false;
+  cells = cells.replace(
+    /<(?:\w+:)?c\b[^>]*\br=["']([A-Z]+)\d+["'][^>]*(?:\/>|>[\s\S]*?<\/(?:\w+:)?c>)/g,
+    (cell, col) => {
+      if (!inserted && columnNumber(col) > columnNumber(column)) {
+        inserted = true;
+        return replacement + cell;
+      }
+      return cell;
+    },
+  );
+  if (!inserted) cells += replacement;
+  return source.replace(rowPattern, () => rowMatch[1] + cells + rowMatch[4]);
+}
 export async function writeAnswers(
   buffer: Buffer,
   mapping: ExcelMapping,
@@ -440,47 +483,7 @@ export async function writeAnswers(
           `${ref}は結合セルの途中です。回答列を確認してください。`,
         );
     }
-    const cellPattern = new RegExp(
-      `<((?:[\\w]+:)?c)\\b([^>]*\\br=["']${ref}["'][^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/\\1>)`,
-    );
-    const old = cellPattern.exec(source);
-    if (old && /<(?:\w+:)?f\b/.test(old[3] || ""))
-      throw new AppError(400, `${ref}の数式は上書きできません。`);
-    const tag = old?.[1] || (/<([\w]+:)row\b/.exec(source)?.[1] || "") + "c";
-    let attributes = old?.[2] || ` r="${ref}"`;
-    attributes = attributes
-      .replace(/\/\s*$/, "")
-      .replace(/\s+t\s*=\s*["'][^"']*["']/g, "");
-    const ns = tag.includes(":") ? tag.split(":")[0] + ":" : "";
-    const replacement = `<${tag}${attributes} t="inlineStr"><${ns}is><${ns}t xml:space="preserve">${escapeXML(entry.answer)}</${ns}t></${ns}is></${tag}>`;
-    if (old) source = source.replace(cellPattern, () => replacement);
-    else {
-      const rowPattern = new RegExp(
-        `(<((?:[\\w]+:)?row)\\b[^>]*\\br=["']${entry.row}["'][^>]*>)([\\s\\S]*?)(<\\/\\2>)`,
-      );
-      const rowMatch = rowPattern.exec(source);
-      if (!rowMatch) throw new AppError(400, "回答の行が見つかりません。");
-      let cells = rowMatch[3],
-        inserted = false;
-      cells = cells.replace(
-        /<(?:\w+:)?c\b[^>]*\br=["']([A-Z]+)\d+["'][^>]*(?:\/>|>[\s\S]*?<\/(?:\w+:)?c>)/g,
-        (cell, col) => {
-          if (
-            !inserted &&
-            columnNumber(col) > columnNumber(mapping.answerColumn)
-          ) {
-            inserted = true;
-            return replacement + cell;
-          }
-          return cell;
-        },
-      );
-      if (!inserted) cells += replacement;
-      source = source.replace(
-        rowPattern,
-        () => rowMatch[1] + cells + rowMatch[4],
-      );
-    }
+    source = setInlineCell(source, ref, entry.answer);
     count++;
   }
   if (!count)

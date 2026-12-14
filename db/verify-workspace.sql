@@ -24,6 +24,23 @@ begin
  perform public.milqa_workspace_delete('schedule',2);
  if public.milqa_workspace_read() ? 'schedule' then raise exception 'delete failed';end if;
 end;$$;
+do $$
+begin
+ perform public.milqa_workspace_save('scope','{"unit":"corporation","answers":{"2":"全社","7":"顧客名簿"}}',0);
+ if public.milqa_workspace_read()#>>'{scope,data,answers,7}'<>'顧客名簿' then raise exception 'scope save failed';end if;
+ begin perform public.milqa_workspace_save('scope','{"unit":"branch","answers":{}}',1);raise exception 'unknown scope unit accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.milqa_workspace_save('scope','{"answers":{"99":"x"}}',1);raise exception 'unknown scope question accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.milqa_workspace_save('scope','{"answers":{"2":1}}',1);raise exception 'non-text scope answer accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.milqa_workspace_save('scope','{"answers":{},"extra":true}',1);raise exception 'extra scope field accepted';exception when invalid_parameter_value then null;end;
+ if public.milqa_workspace_read() ? 'scope' is not true then raise exception 'scope missing';end if;
+ perform public.milqa_workspace_save('registration','{"records":[{"target":3,"reviewer":"山田 太郎","reviewerOrg":"○○事務所","reviewedOn":"2027-01-20","declarerTitle":"代表取締役","declarer":"堂本","declaredOn":"2027-01-25","registeredOn":"2027-02-10","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","fileName":"sheet.pdf"}]}',0);
+ if public.milqa_workspace_read()#>>'{registration,data,records,0,sha256}'<>'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' then raise exception 'registration save failed';end if;
+ begin perform public.milqa_workspace_save('registration','{"records":[{"target":3,"reviewer":"a","reviewedOn":"2027-01-20","declarerTitle":"b","declarer":"c","declaredOn":"2027-01-25","sha256":"XYZ"}]}',1);raise exception 'bad hash accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.milqa_workspace_save('registration','{"records":[{"target":5,"reviewer":"a","reviewedOn":"2027-01-20","declarerTitle":"b","declarer":"c","declaredOn":"2027-01-25","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}',1);raise exception 'bad target accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.milqa_workspace_save('registration','{"records":[{"target":3,"reviewer":"a","reviewedOn":"2027-02-30","declarerTitle":"b","declarer":"c","declaredOn":"2027-01-25","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}',1);raise exception 'bad date accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.milqa_workspace_save('registration','{"records":[{"target":3,"reviewer":" ","reviewedOn":"2027-01-20","declarerTitle":"b","declarer":"c","declaredOn":"2027-01-25","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}',1);raise exception 'blank reviewer accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.milqa_workspace_save('registration','{"records":[{"target":3,"reviewer":"a","reviewedOn":"2027-01-20","declarerTitle":"b","declarer":"c","declaredOn":"2027-01-25","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","pdf":"x"}]}',1);raise exception 'extra registration field accepted';exception when invalid_parameter_value then null;end;
+end;$$;
 reset role;
 update milqa_preparation.workspace_sections set created_at=now()-interval '8 days',expires_at=now()-interval '1 day' where company_id=current_setting('milqa.test.a')::uuid and section='regulations';
 set local role authenticated;

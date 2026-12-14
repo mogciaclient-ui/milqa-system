@@ -2,6 +2,8 @@
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import MilqaChat from "./milqa-chat";
+import CriterionGuide, { criterionHeading } from "./criterion-guide";
+import { guidanceFor } from "../lib/preparation/guidance";
 import {
   WorkspaceBanner,
   WorkspaceSkeleton,
@@ -12,7 +14,6 @@ import WorkspacePages, { type AdditionalPage } from "./workspace-pages";
 import {
   BookOpen,
   CalendarDays,
-  ChartNoAxesColumn,
   FolderOpen,
   PenLine,
   ArrowRight,
@@ -20,7 +21,9 @@ import {
   ChevronRight,
   ClipboardList,
   FileText,
+  Flag,
   Home,
+  ShieldCheck,
   LoaderCircle,
   RefreshCw,
   Star,
@@ -29,47 +32,75 @@ import {
 } from "lucide-react";
 import {
   labels,
+  statusLabel,
+  statusesFor,
   summarize,
   documentNames,
+  generalDocumentKinds,
   isAvailable,
   type Preparation,
   type AnswerStatus,
+  type AnswerDetails,
   type DocumentJob,
   type Draft,
   type DocumentKind,
 } from "../lib/preparation/model";
 import { useMilqaActivity } from "../lib/auth/use-activity";
-type Page = "home" | "checklist" | "summary" | "documents" | AdditionalPage;
+import { downloadAnswersCSV } from "./answers-csv";
+import { papersFor, paperCriteria } from "../lib/preparation/papers";
+type Page = "home" | "checklist" | "documents" | AdditionalPage;
+// サイドバーは「やる順番」に並べる。はじめに（適用範囲）は★3・★4のときだけ出す。
 const pages: { id: Page; label: string; icon: typeof Home }[] = [
   { id: "home", label: "ホーム", icon: Home },
-  { id: "library", label: "資料ライブラリ", icon: BookOpen },
+  { id: "scope", label: "はじめに", icon: Flag },
   { id: "checklist", label: "チェックリスト", icon: ClipboardList },
-  { id: "regulations", label: "規程チェック", icon: FileText },
-  { id: "documents", label: "書類をつくる", icon: PenLine },
-  { id: "evidence", label: "証跡", icon: FolderOpen },
+  { id: "papers", label: "規程・書類", icon: FileText },
+  { id: "evidence", label: "証拠をそろえる", icon: FolderOpen },
+  { id: "confirm", label: "確認・宣言", icon: ShieldCheck },
   { id: "schedule", label: "予定・お知らせ", icon: CalendarDays },
-  { id: "report", label: "レポート", icon: ChartNoAxesColumn },
 ];
+// 「規程・書類」は4つのタブ（必要な書類・照合・下書き・保管庫）を1つの項目にまとめる
+const paperTabs: { id: Page; label: string; onlyTarget?: number }[] = [
+  { id: "papers", label: "必要な書類", onlyTarget: 3 },
+  // ★4でも「必要な書類」を出す（onlyTarget は3と4のどちらでも通す）
+  { id: "regulations", label: "今ある規程と照合" },
+  { id: "documents", label: "書類をつくる" },
+  { id: "library", label: "保管庫" },
+];
+const paperPages = new Set<Page>([
+  "papers",
+  "regulations",
+  "documents",
+  "library",
+  "questionnaire",
+]);
 const secondaryTitles: Partial<Record<Page, string>> = {
-  summary: "準備状況",
+  regulations: "規程・書類",
+  documents: "規程・書類",
+  library: "規程・書類",
   training: "社員向けの研修・確認",
   questionnaire: "セキュリティ調査票",
   declaration: "★1・★2の宣言",
 };
 const pageDescriptions: Partial<Record<Page, string>> = {
+  scope: "★を取る単位と、守る範囲を決める",
+  confirm: "公式シートを書き出し、確認責任者の確認と宣言へ",
+  papers: "★3・★4で「文書名」を聞かれる書類を、そろえる",
   library: "作成した文書とセキュリティ調査票を確認",
+  documents: "チェックの回答をもとに、書類の下書きをつくる",
   regulations: "規程の内容と、目標の星の基準を見比べる",
-  evidence: "対策を確認するための資料・記録を整理",
+  evidence: "回答欄と裏付けの資料を、基準ごとにそろえる",
   schedule: "点検・更新の予定と、社員への研修・確認",
-  report: "チェックの自己回答から準備状況をまとめる",
   training: "社員に確認してもらう内容を整理",
   questionnaire: "取引先からの質問と回答案を整理",
   declaration: "SECURITY ACTIONの自己宣言に向けた準備",
 };
 const parentPages: Partial<Record<Page, Page>> = {
-  summary: "report",
   training: "schedule",
-  questionnaire: "library",
+  questionnaire: "papers",
+  regulations: "papers",
+  documents: "papers",
+  library: "papers",
   declaration: "home",
 };
 function pageFromURL(): Page {
@@ -109,6 +140,9 @@ export default function PreparationApp() {
   });
   const [modulePending, setModulePending] = useState(false);
   const [regulationCount, setRegulationCount] = useState<number | null>(null);
+  const [regulationItem, setRegulationItem] = useState<
+    { id: string; nonce: number } | undefined
+  >();
   const [chatPrompt, setChatPrompt] = useState<{
     key: number;
     text: string;
@@ -130,7 +164,11 @@ export default function PreparationApp() {
     [job, setJob] = useState<DocumentJob | null>(null),
     [draft, setDraft] = useState<Draft | null>(null),
     [dirty, setDirty] = useState(false),
-    [clock, setClock] = useState(Date.now());
+    [clock, setClock] = useState(Date.now()),
+    // 回答欄の書きかけ（保存前）。保存済みの内容は answers[].details にある。
+    [drafts, setDrafts] = useState<Record<string, AnswerDetails>>({}),
+    // 「うちは関係ない」を押して、理由の入力待ちの基準
+    [pendingNa, setPendingNa] = useState<string | null>(null);
   useEffect(() => {
     const restore = () => setPage(pageFromURL());
     restore();
@@ -215,6 +253,37 @@ export default function PreparationApp() {
   async function refresh() {
     setData(await api<Preparation>("/api/preparation"));
   }
+  /** 回答と回答欄をまとめて保存する。★3・★4の「うちは関係ない」は理由が必須。 */
+  function saveAnswer(
+    itemId: string,
+    status: AnswerStatus | null,
+    details: AnswerDetails,
+  ) {
+    const saved = data?.answers.find((a) => a.itemId === itemId);
+    return run(
+      status ? "回答を保存しています" : "回答を戻しています",
+      async () => {
+        setData(
+          await api<Preparation>("/api/preparation", "POST", {
+            action: "answer",
+            itemId,
+            status,
+            ...(status ? { details: cleanDetails(details) } : {}),
+            expectedUpdatedAt: saved?.updatedAt || null,
+          }),
+        );
+        setDrafts(({ [itemId]: _, ...rest }) => rest);
+        if (pendingNa === itemId) setPendingNa(null);
+      },
+    );
+  }
+  /** まだ準備・確認が必要な基準だけをチェックリストで開く */
+  function openNeeds() {
+    setSearch("");
+    setCategory("all");
+    setFilter("needs");
+    go("checklist");
+  }
   function go(next: Page) {
     if (modulePending && next !== page) {
       setError(
@@ -274,12 +343,34 @@ export default function PreparationApp() {
   const counts = data ? summarize(data.items, data.answers) : null;
   const answered = counts ? data!.items.length - counts.unanswered : 0;
   const answerMap = new Map(data?.answers.map((a) => [a.itemId, a]));
+  const detailsOf = (id: string): AnswerDetails =>
+    drafts[id] || answerMap.get(id)?.details || {};
+  const targetStatuses = statusesFor(data?.target || undefined);
   const categories = [...new Set(data?.items.map((i) => i.category) || [])];
+  // 「うちは関係ない」（対象外・理由あり）も準備が済んだものとして数える
+  const isSettled = (id: string) =>
+    ["done", "na"].includes(answerMap.get(id)?.status || "");
   const completion = data?.items.length
-    ? Math.round(((counts?.done || 0) / data.items.length) * 100)
+    ? Math.round(
+        (((counts?.done || 0) + (counts?.na || 0)) / data.items.length) * 100,
+      )
     : 0;
-  const needsPreparation =
-    data?.items.filter((i) => answerMap.get(i.id)?.status !== "done") || [];
+  const needsPreparation = data?.items.filter((i) => !isSettled(i.id)) || [];
+  // 目標が★3なら「必要な書類」14種類を先に並べる。ほかの星では、もとからある3種類だけ
+  const kindGroups: { label: string; kinds: DocumentKind[] }[] =
+    data?.target === 3 || data?.target === 4
+      ? [
+          {
+            label: `★${data.target}の必要な書類`,
+            kinds: papersFor(data.target).map((p) => p.kind),
+          },
+          { label: "そのほか", kinds: ["procedure", "consultation"] },
+        ]
+      : [{ label: "", kinds: [...generalDocumentKinds] }];
+  const selectedPaper =
+    data?.target === 3 || data?.target === 4
+      ? papersFor(data.target).find((p) => p.kind === kind)
+      : undefined;
   const availableDocuments =
     data?.documents.filter((document) => isAvailable(document, clock)) || [];
   const nearestExpiry = [...availableDocuments].sort(
@@ -291,7 +382,7 @@ export default function PreparationApp() {
         (category === "all" || i.category === category) &&
         (filter === "all" ||
           (filter === "needs"
-            ? answerMap.get(i.id)?.status !== "done"
+            ? !isSettled(i.id)
             : (answerMap.get(i.id)?.status || "unanswered") === filter)) &&
         `${i.id} ${i.title} ${i.description}`.includes(search),
     ) || [];
@@ -303,48 +394,68 @@ export default function PreparationApp() {
         </Link>
 
         <nav aria-label="メインメニュー">
-          {pages.map((p) => (
-            <Fragment key={p.id}>
-              {p.id === "checklist" && (
-                <span className="nav-section-label">★対応</span>
-              )}
-              <button
-                key={p.id}
-                aria-current={page === p.id ? "page" : undefined}
-                className={
-                  page === p.id || parentPages[page] === p.id
-                    ? "nav-item active"
-                    : "nav-item"
-                }
-                onClick={() => go(p.id)}
-              >
-                <p.icon size={18} />
-                {p.label}
-                {p.id === "checklist" && data && (
-                  <span className="nav-count">{needsPreparation.length}</span>
+          {pages
+            .filter(
+              (p) =>
+                !["scope", "confirm"].includes(p.id) ||
+                (data?.target || 0) >= 3,
+            )
+            .map((p) => (
+              <Fragment key={p.id}>
+                {p.id ===
+                  ((data?.target || 0) >= 3 ? "scope" : "checklist") && (
+                  <span className="nav-section-label">
+                    ★の準備（この順番で）
+                  </span>
                 )}
-                {p.id === "regulations" &&
-                  regulationCount !== null &&
-                  regulationCount > 0 && (
-                    <span
-                      className="nav-count"
-                      aria-label={
-                        regulationCount === null
-                          ? "規程の照合は未確認"
-                          : "規程の追記・確認が必要な基準数"
-                      }
-                      title={
-                        regulationCount === null
-                          ? "照合件数は未確認"
-                          : "追記・確認が必要"
-                      }
-                    >
-                      {regulationCount ?? "—"}
-                    </span>
+                {p.id === "schedule" && (
+                  <span className="nav-section-label">そのほか</span>
+                )}
+                <button
+                  key={p.id}
+                  aria-current={page === p.id ? "page" : undefined}
+                  className={
+                    page === p.id || parentPages[page] === p.id
+                      ? "nav-item active"
+                      : "nav-item"
+                  }
+                  onClick={() =>
+                    go(
+                      p.id === "papers" &&
+                        data?.target !== 3 &&
+                        data?.target !== 4
+                        ? "regulations"
+                        : p.id,
+                    )
+                  }
+                >
+                  <p.icon size={18} />
+                  {p.label}
+                  {p.id === "checklist" && data && (
+                    <span className="nav-count">{needsPreparation.length}</span>
                   )}
-              </button>
-            </Fragment>
-          ))}
+                  {p.id === "papers" &&
+                    regulationCount !== null &&
+                    regulationCount > 0 && (
+                      <span
+                        className="nav-count"
+                        aria-label={
+                          regulationCount === null
+                            ? "規程の照合は未確認"
+                            : "規程の追記・確認が必要な基準数"
+                        }
+                        title={
+                          regulationCount === null
+                            ? "照合件数は未確認"
+                            : "追記・確認が必要"
+                        }
+                      >
+                        {regulationCount ?? "—"}
+                      </span>
+                    )}
+                </button>
+              </Fragment>
+            ))}
         </nav>
         <div className="sidebar-bottom">
           <Link
@@ -370,9 +481,7 @@ export default function PreparationApp() {
                 ? "専門家への相談・審査までの準備を、ひとつずつ。"
                 : page === "checklist"
                   ? "目標の星に合わせて、いまの状況をチェック"
-                  : page === "summary"
-                    ? "自己回答から、これからの準備を整理"
-                    : "相談につながる文書を整える")}
+                  : "相談につながる文書を整える")}
           </span>
           <span className="target-label">
             {data?.target ? `目標 ★${data.target}` : "目標を選びましょう"}
@@ -462,7 +571,7 @@ export default function PreparationApp() {
                     </div>
                     <button
                       className="welcome-action"
-                      onClick={() => go(data.target ? "checklist" : "summary")}
+                      onClick={() => go("checklist")}
                     >
                       チェックを進める <ArrowRight size={18} />
                     </button>
@@ -496,7 +605,7 @@ export default function PreparationApp() {
                     </section>
                     <button
                       className="card metric-card metric-link"
-                      onClick={() => go("summary")}
+                      onClick={openNeeds}
                     >
                       <span
                         className="metric-symbol metric-peach"
@@ -514,6 +623,7 @@ export default function PreparationApp() {
                           {counts?.partial ? `一部 ${counts.partial} · ` : ""}
                           未対応・不明{" "}
                           {(counts?.todo || 0) + (counts?.unknown || 0)} ·
+                          {counts?.na ? ` 対象外 ${counts.na} ·` : ""}
                           未回答 {counts?.unanswered || 0}
                         </span>
                       </div>
@@ -692,10 +802,7 @@ export default function PreparationApp() {
                       <section className="card next-items-panel">
                         <div className="panel-heading">
                           <h2>次にやること</h2>
-                          <button
-                            className="text-button"
-                            onClick={() => go("summary")}
-                          >
+                          <button className="text-button" onClick={openNeeds}>
                             すべて
                           </button>
                         </div>
@@ -715,7 +822,10 @@ export default function PreparationApp() {
                               <b>{i.title}</b>
                               <small>
                                 {answerMap.has(i.id)
-                                  ? labels[answerMap.get(i.id)!.status]
+                                  ? statusLabel(
+                                      answerMap.get(i.id)!.status,
+                                      i.level,
+                                    )
                                   : "未回答"}{" "}
                                 · {i.category}
                               </small>
@@ -824,12 +934,42 @@ export default function PreparationApp() {
                   </p>
                 </>
               )}
+              {paperPages.has(page) && page !== "questionnaire" && (
+                <div
+                  className="paper-tabs"
+                  role="tablist"
+                  aria-label="規程・書類"
+                >
+                  {paperTabs
+                    .filter(
+                      (t) =>
+                        !t.onlyTarget || data.target === 3 || data.target === 4,
+                    )
+                    .map((t) => (
+                      <button
+                        key={t.id}
+                        role="tab"
+                        aria-selected={page === t.id}
+                        className={page === t.id ? "selected" : ""}
+                        onClick={() => go(t.id)}
+                      >
+                        {t.label}
+                        {t.id === "library" &&
+                          availableDocuments.length > 0 && (
+                            <b>{availableDocuments.length}</b>
+                          )}
+                      </button>
+                    ))}
+                </div>
+              )}
               {[
+                "papers",
+                "scope",
+                "confirm",
                 "library",
                 "regulations",
                 "evidence",
                 "schedule",
-                "report",
                 "training",
                 "questionnaire",
                 "declaration",
@@ -841,7 +981,7 @@ export default function PreparationApp() {
                         className="text-button"
                         onClick={() => go("library")}
                       >
-                        ← 資料ライブラリ
+                        ← 保管庫
                       </button>
                     )}
                     {page === "training" && (
@@ -868,6 +1008,11 @@ export default function PreparationApp() {
                     now={clock}
                     onPending={setModulePending}
                     onRegulationCount={setRegulationCount}
+                    regulationItem={regulationItem}
+                    onRegulation={(id) => {
+                      setRegulationItem({ id, nonce: Date.now() });
+                      go("regulations");
+                    }}
                     onDocument={(document) =>
                       void run("文書を読み込んでいます", async () => {
                         await openDocument(document);
@@ -908,6 +1053,13 @@ export default function PreparationApp() {
                         {data.items.length}
                       </span>
                     </div>
+                    <button
+                      className="secondary"
+                      disabled={!data.target}
+                      onClick={() => downloadAnswersCSV(data)}
+                    >
+                      回答をCSVで受け取る ↓
+                    </button>
                   </WorkspaceBanner>
                   {!data.target ? (
                     <section className="card">
@@ -946,9 +1098,9 @@ export default function PreparationApp() {
                             <option value="all">すべての回答</option>
                             <option value="needs">準備・確認が必要</option>
                             <option value="unanswered">未回答</option>
-                            {Object.entries(labels).map(([k, v]) => (
+                            {targetStatuses.map((k) => (
                               <option value={k} key={k}>
-                                {v}
+                                {statusLabel(k, data.target || undefined)}
                               </option>
                             ))}
                           </select>
@@ -1060,17 +1212,50 @@ export default function PreparationApp() {
                                   <details
                                     className="checklist-detail"
                                     open={
-                                      answerMap.get(i.id)?.status === "unknown"
+                                      answerMap.get(i.id)?.status ===
+                                        "unknown" || pendingNa === i.id
                                     }
                                   >
                                     <summary>
-                                      <h2>{i.title}</h2>
-                                      <span>基準の内容</span>
+                                      <h2>{criterionHeading(i.id, i.title)}</h2>
+                                      <span>
+                                        {guidanceFor(i.id).official
+                                          ? "くわしく"
+                                          : "基準の内容"}
+                                      </span>
                                     </summary>
+                                    {guidanceFor(i.id).official && (
+                                      <CriterionGuide
+                                        id={i.id}
+                                        level={i.level}
+                                        officialText={i.description}
+                                        status={answerMap.get(i.id)?.status}
+                                        note={answerMap.get(i.id)?.note}
+                                        details={detailsOf(i.id)}
+                                        unsaved={!!drafts[i.id]}
+                                        askingReason={pendingNa === i.id}
+                                        busy={!!busy}
+                                        onChange={(d) =>
+                                          setDrafts((all) => ({
+                                            ...all,
+                                            [i.id]: d,
+                                          }))
+                                        }
+                                        onSave={(status) =>
+                                          void saveAnswer(
+                                            i.id,
+                                            status,
+                                            detailsOf(i.id),
+                                          )
+                                        }
+                                      />
+                                    )}
                                     <div className="checklist-description">
-                                      <p className="item-description">
-                                        {i.description}
-                                      </p>
+                                      {!guidanceFor(i.id).official && (
+                                        <p className="item-description">
+                                          {i.description}
+                                        </p>
+                                      )}
                                       <button
                                         className="criterion-chat-button"
                                         onClick={() =>
@@ -1087,24 +1272,7 @@ export default function PreparationApp() {
                                           className="text-button"
                                           disabled={!!busy}
                                           onClick={() =>
-                                            void run(
-                                              "回答を戻しています",
-                                              async () =>
-                                                setData(
-                                                  await api<Preparation>(
-                                                    "/api/preparation",
-                                                    "POST",
-                                                    {
-                                                      action: "answer",
-                                                      itemId: i.id,
-                                                      status: null,
-                                                      expectedUpdatedAt:
-                                                        answerMap.get(i.id)!
-                                                          .updatedAt,
-                                                    },
-                                                  ),
-                                                ),
-                                            )
+                                            void saveAnswer(i.id, null, {})
                                           }
                                         >
                                           未回答に戻す
@@ -1117,48 +1285,40 @@ export default function PreparationApp() {
                                     role="group"
                                     aria-label={`${i.title}の回答`}
                                   >
-                                    {Object.entries(labels).map(
-                                      ([status, label]) => (
+                                    {statusesFor(i.level).map((status) => {
+                                      const selected =
+                                        answerMap.get(i.id)?.status ===
+                                          status ||
+                                        (status === "na" && pendingNa === i.id);
+                                      return (
                                         <button
-                                          aria-pressed={
-                                            answerMap.get(i.id)?.status ===
-                                            status
-                                          }
+                                          aria-pressed={selected}
                                           key={status}
                                           disabled={!!busy}
                                           className={
-                                            answerMap.get(i.id)?.status ===
-                                            status
+                                            selected
                                               ? `answer selected ${status}`
                                               : "answer"
                                           }
-                                          onClick={() =>
-                                            void run(
-                                              "回答を保存しています",
-                                              async () =>
-                                                setData(
-                                                  await api<Preparation>(
-                                                    "/api/preparation",
-                                                    "POST",
-                                                    {
-                                                      action: "answer",
-                                                      itemId: i.id,
-                                                      status,
-                                                      expectedUpdatedAt:
-                                                        answerMap.get(i.id)
-                                                          ?.updatedAt || null,
-                                                    },
-                                                  ),
-                                                ),
-                                            )
-                                          }
+                                          onClick={() => {
+                                            const d = detailsOf(i.id);
+                                            // 対象外は理由が必須なので、理由の入力欄を開いてから保存する
+                                            if (
+                                              status === "na" &&
+                                              !d.reason?.trim()
+                                            ) {
+                                              setPendingNa(i.id);
+                                              return;
+                                            }
+                                            setPendingNa(null);
+                                            void saveAnswer(i.id, status, d);
+                                          }}
                                         >
-                                          {answerMap.get(i.id)?.status ===
-                                            status && <Check size={14} />}{" "}
-                                          {label}
+                                          {selected && <Check size={14} />}{" "}
+                                          {statusLabel(status, i.level)}
                                         </button>
-                                      ),
-                                    )}
+                                      );
+                                    })}
                                   </div>
                                 </section>
                               ))}
@@ -1171,129 +1331,6 @@ export default function PreparationApp() {
                       )}
                     </>
                   )}
-                </>
-              )}
-              {page === "summary" && counts && (
-                <>
-                  <div className="page-heading">
-                    <p className="eyebrow">PREPARATION</p>
-                    <h1>できていること、これからのこと。</h1>
-                    <p>
-                      チェックの自己回答を整理しています。審査の合否を示すものではありません。
-                    </p>
-                  </div>
-                  <div className="count-grid">
-                    {(
-                      [...Object.entries(labels), ["unanswered", "未回答"]] as [
-                        string,
-                        string,
-                      ][]
-                    ).map(([key, label]) => (
-                      <button
-                        className={`card count-card ${key}`}
-                        key={key}
-                        onClick={() => {
-                          setFilter(key);
-                          setCategory("all");
-                          setSearch("");
-                          go("checklist");
-                        }}
-                      >
-                        <span>{label}</span>
-                        <strong>{counts[key as keyof typeof counts]}</strong>
-                        <small>項目</small>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="preparation-report-layout">
-                    <section className="card report-categories">
-                      <div className="panel-heading">
-                        <h2>分野ごとの準備状況</h2>
-                        <span>できている項目 / 対象項目</span>
-                      </div>
-                      <div className="category-progress">
-                        {categories.map((name) => {
-                          const group = data.items.filter(
-                            (item) => item.category === name,
-                          );
-                          const done = group.filter(
-                            (item) => answerMap.get(item.id)?.status === "done",
-                          ).length;
-                          return (
-                            <div className="category-progress-row" key={name}>
-                              <span>{name}</span>
-                              <div className="mini-track">
-                                <span
-                                  style={{
-                                    width: `${(done / group.length) * 100}%`,
-                                    background:
-                                      done === group.length
-                                        ? "var(--ink)"
-                                        : undefined,
-                                  }}
-                                />
-                              </div>
-                              <small>
-                                {done}/{group.length}
-                              </small>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <p className="report-note">
-                        自己回答にもとづく状況です。合否や認定取得を示すものではありません。
-                      </p>
-                    </section>
-                    <section className="card next-step">
-                      <div>
-                        <h2>次の準備を進めましょう</h2>
-                        <p>
-                          {ai.enabled
-                            ? "不足している項目を確認して、相談に向けた文書の下書きを整えましょう。"
-                            : "不足している項目を確認して、専門家への相談内容を整理しましょう。新しい文書のAI生成は現在一時停止中です。"}
-                        </p>
-                      </div>
-                      <button
-                        className="secondary"
-                        disabled={!data.target}
-                        onClick={() => go("documents")}
-                      >
-                        文書を確認する
-                        <ArrowRight size={17} />
-                      </button>
-                    </section>
-                  </div>
-                  <div className="section-heading summary-list-heading">
-                    <h2>準備・確認が必要な項目</h2>
-                    <span>{needsPreparation.length}項目</span>
-                  </div>
-                  {data.items
-                    .filter((i) => answerMap.get(i.id)?.status !== "done")
-                    .map((i) => (
-                      <button
-                        key={i.id}
-                        className="summary-row"
-                        onClick={() => {
-                          setSearch(i.id);
-                          setFilter("all");
-                          setCategory("all");
-                          go("checklist");
-                        }}
-                      >
-                        <span>
-                          {i.title}
-                          <small>
-                            {i.category} · {i.id}
-                          </small>
-                        </span>
-                        <span>
-                          {answerMap.has(i.id)
-                            ? labels[answerMap.get(i.id)!.status]
-                            : "未回答"}
-                        </span>
-                        <ChevronRight size={16} />
-                      </button>
-                    ))}
                 </>
               )}
               {page === "documents" && (
@@ -1327,30 +1364,43 @@ export default function PreparationApp() {
                       <div className="panel-heading">
                         <h2>作成する文書</h2>
                       </div>
-                      {Object.entries(documentNames).map(([value, name]) => (
-                        <button
-                          className={`document-template ${kind === value ? "selected" : ""}`}
-                          aria-pressed={kind === value}
-                          key={value}
-                          disabled={!!busy}
-                          onClick={() => {
-                            if (
-                              dirty &&
-                              !confirm(
-                                "保存していない文書の変更を破棄しますか？",
-                              )
+                      {kindGroups.map((group) => (
+                        <Fragment key={group.label}>
+                          {group.label && (
+                            <span className="document-template-group">
+                              {group.label}
+                            </span>
+                          )}
+                          {group.kinds
+                            .map(
+                              (value) => [value, documentNames[value]] as const,
                             )
-                              return;
-                            setKind(value as DocumentKind);
-                            setJob(null);
-                            setDraft(null);
-                            setDirty(false);
-                          }}
-                        >
-                          <FileText size={15} />
-                          <span>{name}</span>
-                          <ChevronRight size={13} />
-                        </button>
+                            .map(([value, name]) => (
+                              <button
+                                className={`document-template ${kind === value ? "selected" : ""}`}
+                                aria-pressed={kind === value}
+                                key={value}
+                                disabled={!!busy}
+                                onClick={() => {
+                                  if (
+                                    dirty &&
+                                    !confirm(
+                                      "保存していない文書の変更を破棄しますか？",
+                                    )
+                                  )
+                                    return;
+                                  setKind(value as DocumentKind);
+                                  setJob(null);
+                                  setDraft(null);
+                                  setDirty(false);
+                                }}
+                              >
+                                <FileText size={15} />
+                                <span>{name}</span>
+                                <ChevronRight size={13} />
+                              </button>
+                            ))}
+                        </Fragment>
                       ))}
                     </aside>
                     {ai.enabled ? (
@@ -1397,13 +1447,18 @@ export default function PreparationApp() {
                                 setKind(e.target.value as DocumentKind)
                               }
                             >
-                              {Object.entries(documentNames).map(
-                                ([value, name]) => (
-                                  <option key={value} value={value}>
-                                    {name}
-                                  </option>
-                                ),
-                              )}
+                              {kindGroups.map((group) => (
+                                <optgroup
+                                  key={group.label}
+                                  label={group.label || "文書"}
+                                >
+                                  {group.kinds.map((value) => (
+                                    <option key={value} value={value}>
+                                      {documentNames[value]}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
                             </select>
                           </label>
                           <label>
@@ -1421,6 +1476,25 @@ export default function PreparationApp() {
                             />
                           </label>
                         </div>
+                        {selectedPaper && (
+                          <div className="paper-template-preview">
+                            <b>
+                              この書類のひな形（★{data.target}の基準{" "}
+                              {paperCriteria(selectedPaper, data.target).join(
+                                "・",
+                              )}{" "}
+                              に答える）
+                            </b>
+                            <ol>
+                              {selectedPaper.headings.map((h) => (
+                                <li key={h}>{h}</li>
+                              ))}
+                            </ol>
+                            <small>
+                              公式の適合基準と条文例をもとに、この見出しの順で下書きします。会社の実際に合わせて直してください。
+                            </small>
+                          </div>
+                        )}
                         <label>
                           事業の概要（任意）
                           <textarea
@@ -1681,4 +1755,14 @@ export default function PreparationApp() {
       )}
     </div>
   );
+}
+/** 空の欄は送らない（DB側でも検査する） */
+function cleanDetails(d: AnswerDetails): AnswerDetails {
+  const texts = (d.texts || []).map((t) => t.trim());
+  return {
+    ...(texts.some(Boolean) ? { texts } : {}),
+    ...(d.frequency?.trim() ? { frequency: d.frequency.trim() } : {}),
+    ...(d.lastDate ? { lastDate: d.lastDate } : {}),
+    ...(d.reason?.trim() ? { reason: d.reason.trim() } : {}),
+  };
 }

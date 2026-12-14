@@ -24,10 +24,17 @@ select pg_temp.files_assert((public.milqa_prepare_read()->>'target') is null,'ne
 select public.milqa_prepare_target(3::smallint,0);
 select pg_temp.files_assert(jsonb_array_length(public.milqa_prepare_read()->'items')>0,'star checklist available');
 select set_config('prepare_test.item',(public.milqa_prepare_read()->'items'->0->>'id'),true);
-select public.milqa_prepare_answer(current_setting('prepare_test.item'),'partial',null);
-select pg_temp.files_assert((public.milqa_prepare_read()->'answers'->0->>'status')='partial','answer persisted');
 do $$begin
- begin perform public.milqa_prepare_answer(current_setting('prepare_test.item'),'done',null);raise exception 'stale overwrite accepted';exception when serialization_failure then null;end;
+ begin perform public.milqa_prepare_answer(current_setting('prepare_test.item'),'partial','{}'::jsonb,null);raise exception 'partial accepted for star 3';exception when sqlstate '22023' then null;end;
+ begin perform public.milqa_prepare_answer(current_setting('prepare_test.item'),'na','{}'::jsonb,null);raise exception 'not-applicable without reason accepted';exception when sqlstate '22023' then null;end;
+ begin perform public.milqa_prepare_answer(current_setting('prepare_test.item'),'done','{"texts":["a"],"extra":1}'::jsonb,null);raise exception 'unknown answer field accepted';exception when sqlstate '22023' then null;end;
+ begin perform public.milqa_prepare_answer(current_setting('prepare_test.item'),'done','{"lastDate":"2026-02-31"}'::jsonb,null);raise exception 'invalid date accepted';exception when sqlstate '22023' then null;end;
+end;$$;
+select public.milqa_prepare_answer(current_setting('prepare_test.item'),'done','{"texts":["情報セキュリティ管理規程 第3条"],"frequency":"年1回","lastDate":"2026-04-15"}'::jsonb,null);
+select pg_temp.files_assert((public.milqa_prepare_read()->'answers'->0->>'status')='done','answer persisted');
+select pg_temp.files_assert((public.milqa_prepare_read()->'answers'->0->'details'->>'lastDate')='2026-04-15','answer field persisted');
+do $$begin
+ begin perform public.milqa_prepare_answer(current_setting('prepare_test.item'),'todo','{}'::jsonb,null);raise exception 'stale overwrite accepted';exception when serialization_failure then null;end;
  begin insert into milqa_preparation.assessments(company_id) values(current_setting('files_test.b')::uuid);raise exception 'other company write';exception when insufficient_privilege then null;end;
  begin perform public.milqa_prepare_target(4::smallint,0);raise exception 'stale target accepted';exception when serialization_failure then null;end;
 end;$$;
@@ -35,6 +42,15 @@ select set_config('prepare_test.document',gen_random_uuid()::text,true);
 select public.milqa_prepare_document_create(current_setting('prepare_test.document')::uuid,'policy');
 select public.milqa_prepare_document_finish(current_setting('prepare_test.document')::uuid,true);
 select pg_temp.files_assert((public.milqa_prepare_document_get(current_setting('prepare_test.document')::uuid)->>'status')='ready','document metadata only');
+do $$begin
+ -- 書類ごとの種類（password など）は作れる。確認用なので作ったものはその場で取り消す
+ begin
+  if (public.milqa_prepare_document_create(gen_random_uuid(),'password')->>'kind') is distinct from 'password' then raise exception 'FAILED: paper document kind';end if;
+  if (public.milqa_prepare_document_create(gen_random_uuid(),'netmap')->>'kind') is distinct from 'netmap' then raise exception 'FAILED: star4 document kind';end if;
+  raise exception using errcode='P0099';
+ exception when sqlstate 'P0099' then null;end;
+ begin perform public.milqa_prepare_document_create(gen_random_uuid(),'unknown');raise exception 'unknown document kind accepted';exception when invalid_parameter_value then null;end;
+end;$$;
 do $$begin
  begin update milqa_preparation.document_jobs set expires_at=now()+interval '1 year' where id=current_setting('prepare_test.document')::uuid;raise exception 'retention extension allowed';exception when insufficient_privilege then null;end;
 end;$$;

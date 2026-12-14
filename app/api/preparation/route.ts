@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { session, body, json, failure } from "../../../lib/preparation/auth";
 import { PreparationRepository } from "../../../lib/preparation/repository";
-import { answerStatus } from "../../../lib/preparation/model";
+import { answerStatus, answerDetails } from "../../../lib/preparation/model";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
@@ -26,6 +26,7 @@ const input = z.discriminatedUnion("action", [
       action: z.literal("answer"),
       itemId: z.string().min(1).max(60),
       status: answerStatus.nullable(),
+      details: answerDetails.optional(),
       expectedUpdatedAt: z.string().datetime({ offset: true }).nullable(),
     })
     .strict(),
@@ -38,7 +39,12 @@ export async function POST(req: NextRequest) {
     return json(
       p.action === "target"
         ? await repo.target(p.target, p.revision)
-        : await repo.answer(p.itemId, p.status, p.expectedUpdatedAt),
+        : await repo.answer(
+            p.itemId,
+            p.status,
+            p.expectedUpdatedAt,
+            p.details || {},
+          ),
     );
   } catch (e) {
     return failure(e);
